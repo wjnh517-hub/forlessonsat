@@ -34,7 +34,7 @@
                 <i class="fa-solid fa-info"></i>
             </div>
             <h3 id="modal-title" class="text-lg font-bold text-slate-900">알림</h3>
-            <div id="modal-message" class="text-sm text-slate-600">안내 메시지 내용입니다.</div>
+            <div id="modal-message" class="text-sm text-slate-600 whitespace-pre-line">안내 메시지 내용입니다.</div>
             <div id="modal-actions" class="flex gap-2 justify-center pt-2">
                 <button onclick="closeModal()" class="w-full py-2.5 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 transition">확인</button>
             </div>
@@ -52,6 +52,17 @@
         </div>
     </div>
 
+    <!-- M010 테스트용 날짜 설정 달력 모달 -->
+    <div id="test-date-modal" class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 class="text-sm font-bold text-slate-900">테스트용 현재 날짜 설정 (M010)</h3>
+                <button onclick="closeTestDateModal()" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div id="test-calendar-content"></div>
+        </div>
+    </div>
+
     <!-- 이미지 확대 갤러리 모달 -->
     <div id="photo-lightbox-modal" class="fixed inset-0 bg-black/80 z-50 flex items-center justify-center hidden p-4">
         <div class="bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl">
@@ -66,7 +77,7 @@
     </div>
 
     <script>
-        const STORAGE_KEY = 'lesson_app_state_v8';
+        const STORAGE_KEY = 'lesson_app_state_v9';
         const NETLIFY_API_URL = '/api';
 
         const HOLIDAYS_DB = {
@@ -80,6 +91,22 @@
             '2027-09-15': '추석', '2027-09-16': '추석 연휴', '2027-10-03': '개천절', '2027-10-04': '대체공휴일',
             '2027-10-09': '한글날', '2027-12-25': '성탄절'
         };
+
+        let simulatedDateStr = null; // M010 테스트용 날짜 오버라이드 ('YYYY-MM-DD')
+        let hasShownUnpaidPopupForSession = false;
+
+        function getCurrentBaseDate() {
+            if (simulatedDateStr) {
+                const parts = simulatedDateStr.split('-').map(Number);
+                return new Date(parts[0], parts[1] - 1, parts[2]);
+            }
+            return new Date();
+        }
+
+        function getCurrentBaseDateStr() {
+            const d = getCurrentBaseDate();
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
 
         function renderLogoImage(sizeClass = "w-9 h-9") {
             return `
@@ -96,7 +123,7 @@
         }
 
         function getThisSaturdayStr() {
-            const now = new Date();
+            const now = getCurrentBaseDate();
             const dayOfWeek = now.getDay();
             const distanceToSaturday = (6 - dayOfWeek + 7) % 7;
             const saturday = new Date(now);
@@ -110,8 +137,11 @@
         function generateDefaultFeeNotice(year, month, datesMap = {}) {
             const classCount = Object.values(datesMap).filter(v => v === 'class').length;
             const totalFee = (classCount * 25000).toLocaleString('ko-KR');
-            const lastDay = new Date(year, month, 0).getDate();
-            return `${month}월 레슨비(총 ${classCount}회) : ${totalFee}원\n※ ${month}월 ${lastDay}일 전까지 입금 부탁드립니다.`;
+            const prevMonthLastDate = new Date(year, month - 1, 0);
+            const prevLastDay = prevMonthLastDate.getDate();
+            const dayNames = ['일', '월', '화', '수', '목', '금', '토'];
+            const prevLastDayName = dayNames[prevMonthLastDate.getDay()];
+            return `${month}월 총 ${classCount}회 레슨 : ${totalFee}원\n※ 레슨비는 선입금으로 ${month}월 ${prevLastDay}일(${prevLastDayName})까지 입금 부탁드립니다.`;
         }
 
         function clearInputField(inputId) {
@@ -143,6 +173,7 @@
             inquiries: [],
             rejectedUsers: [],
             dormantUsers: [],
+            devRequests: [],
             monthlyTimetables: {
                 [defaultYMKey]: {
                     title: '토요일 주말레슨 인원배정',
@@ -214,7 +245,7 @@
         };
 
         function resetDateStateToCurrent() {
-            const now = new Date();
+            const now = getCurrentBaseDate();
             appState.viewYear = now.getFullYear();
             appState.viewMonth = now.getMonth() + 1;
             appState.timetableYear = now.getFullYear();
@@ -235,6 +266,7 @@
                     if (!parsed.inquiries) parsed.inquiries = [];
                     if (!parsed.rejectedUsers) parsed.rejectedUsers = [];
                     if (!parsed.dormantUsers) parsed.dormantUsers = [];
+                    if (!parsed.devRequests) parsed.devRequests = [];
                     return parsed;
                 } catch (e) { console.error(e); }
             }
@@ -265,6 +297,7 @@
                         if (!appState.inquiries) appState.inquiries = [];
                         if (!appState.rejectedUsers) appState.rejectedUsers = [];
                         if (!appState.dormantUsers) appState.dormantUsers = [];
+                        if (!appState.devRequests) appState.devRequests = [];
                         resetDateStateToCurrent();
                         localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
                         render();
@@ -306,11 +339,37 @@
             showModal('복사 완료', '계좌번호(3333-07-4506-100)가 복사되었습니다.', 'fa-solid fa-copy');
         }
 
-        function getTimetableForMonth(year, month) {
+        function createEmptyTimetable() {
+            return {
+                title: '토요일 주말레슨 인원배정',
+                slots: [
+                    { time: '1시', colorHeader: 'bg-sky-50 text-sky-900 border-sky-200', rows: [
+                        { range: '00-15', member: '' }, { range: '15-30', member: '' }, { range: '30-45', member: '' }, { range: '45-00', member: '' }
+                    ]},
+                    { time: '2시', colorHeader: 'bg-pink-50 text-pink-900 border-pink-200', rows: [
+                        { range: '00-15', member: '' }, { range: '15-30', member: '' }, { range: '30-45', member: '' }, { range: '45-00', member: '' }
+                    ]},
+                    { time: '3시', colorHeader: 'bg-indigo-50 text-indigo-900 border-indigo-200', rows: [
+                        { range: '00-15', member: '' }, { range: '15-30', member: '' }, { range: '30-45', member: '' }, { range: '45-00', member: '' }
+                    ]}
+                ]
+            };
+        }
+
+        function getTimetableForMonth(year, month, forMemberView = false) {
             const key = `${year}-${String(month).padStart(2, '0')}`;
             if (appState.monthlyTimetables && appState.monthlyTimetables[key]) {
                 return { timetable: appState.monthlyTimetables[key], isFallback: false };
             }
+
+            if (forMemberView) {
+                const now = getCurrentBaseDate();
+                const isPastMonth = (year < now.getFullYear()) || (year === now.getFullYear() && month < (now.getMonth() + 1));
+                if (isPastMonth) {
+                    return { timetable: createEmptyTimetable(), isFallback: false };
+                }
+            }
+
             const keys = Object.keys(appState.monthlyTimetables || {}).sort().reverse();
             if (keys.length > 0) {
                 return { timetable: appState.monthlyTimetables[keys[0]], isFallback: true };
@@ -321,7 +380,7 @@
 
         function isMemberCurrentlyAssigned(memberName) {
             if (!memberName) return false;
-            const now = new Date();
+            const now = getCurrentBaseDate();
             const { timetable } = getTimetableForMonth(now.getFullYear(), now.getMonth() + 1);
             for (let slot of timetable.slots) {
                 for (let row of slot.rows) {
@@ -333,7 +392,7 @@
 
         function getMemberLessonTime(memberName) {
             if (!memberName) return '미배정';
-            const now = new Date();
+            const now = getCurrentBaseDate();
             const { timetable } = getTimetableForMonth(now.getFullYear(), now.getMonth() + 1);
             for (let slot of timetable.slots) {
                 for (let row of slot.rows) {
@@ -345,12 +404,35 @@
             return '미배정';
         }
 
+        function checkAndAlertUnpaidThisMonth(user) {
+            if (!user || user.role === 'admin') return;
+            if (hasShownUnpaidPopupForSession) return;
+            if (!isMemberCurrentlyAssigned(user.name)) return;
+
+            const now = getCurrentBaseDate();
+            const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            const enrollMap = (appState.nextMonthEnrollment && appState.nextMonthEnrollment[currentMonthKey]) || {};
+            const currentStatus = enrollMap[user.id];
+
+            if (currentStatus !== 'paid') {
+                hasShownUnpaidPopupForSession = true;
+                setTimeout(() => {
+                    showModal(
+                        '레슨비 입금 확인 안내',
+                        '이번달 레슨비 입금 여부가 확인되지 않았어요!\n레슨비 입금 후 입금완료 버튼을 눌러주시기 바랍니다.',
+                        'fa-solid fa-bell'
+                    );
+                }, 150);
+            }
+        }
+
         function render() {
             const container = document.getElementById('app');
             if (!container) return;
             container.innerHTML = '';
 
             let html = '';
+            const isTestUserM010 = appState.currentUser && appState.currentUser.id === 'M010';
 
             html += `
                 <header class="bg-white border-b border-slate-100 px-3.5 md:px-5 py-2.5 flex items-center justify-between sticky top-0 z-40 shadow-2xs">
@@ -358,13 +440,14 @@
                         ${renderLogoImage("w-9 h-9")}
                         <div class="truncate">
                             <h1 class="font-bold text-slate-900 text-xs md:text-sm leading-tight truncate">김보형코치의 토요일 주말레슨</h1>
-                            <p class="text-[9px] text-slate-400 font-medium">Badminton Personal Lesson</p>
+                            <p class="text-[9px] text-slate-400 font-medium">Badminton Personal Lesson (v.0.0.1)12.16</p>
                         </div>
                     </div>
                     ${appState.currentUser ? `
                         <div class="flex items-center space-x-1.5 flex-shrink-0">
-                            <span class="text-[11px] font-semibold px-2 py-0.5 bg-slate-100 text-slate-700 rounded-full flex items-center gap-1">
+                            <span ${isTestUserM010 ? 'onclick="openTestDateModal()" title="클릭하여 테스트 기준 날짜 변경"' : ''} class="text-[11px] font-semibold px-2 py-0.5 ${isTestUserM010 ? 'bg-amber-100 text-amber-900 cursor-pointer ring-1 ring-amber-300' : 'bg-slate-100 text-slate-700'} rounded-full flex items-center gap-1">
                                 <i class="fa-solid fa-user text-indigo-600 text-[9px]"></i> ${appState.currentUser.name}
+                                ${simulatedDateStr && isTestUserM010 ? `<span class="text-[9px] font-mono text-rose-600">(${simulatedDateStr.slice(5)})</span>` : ''}
                             </span>
                             <button onclick="logout()" class="text-[11px] text-rose-600 font-semibold px-2 py-1 rounded-lg hover:bg-rose-50 transition">
                                 로그아웃
@@ -425,7 +508,82 @@
             container.innerHTML = html;
         }
 
-        // --- Auth Views (입력창 우측 x 버튼 추가) ---
+        // --- M010 테스트용 날짜 설정 달력 모달 ---
+        let testModalYear = getCurrentBaseDate().getFullYear();
+        let testModalMonth = getCurrentBaseDate().getMonth() + 1;
+
+        function openTestDateModal() {
+            const d = getCurrentBaseDate();
+            testModalYear = d.getFullYear();
+            testModalMonth = d.getMonth() + 1;
+            renderTestDateModalContent();
+            document.getElementById('test-date-modal').classList.remove('hidden');
+        }
+        function closeTestDateModal() {
+            document.getElementById('test-date-modal').classList.add('hidden');
+        }
+        function changeTestModalMonth(dir) {
+            testModalMonth += dir;
+            if (testModalMonth > 12) { testModalMonth = 1; testModalYear += 1; }
+            if (testModalMonth < 1) { testModalMonth = 12; testModalYear -= 1; }
+            renderTestDateModalContent();
+        }
+        function selectTestDate(dateStr) {
+            simulatedDateStr = dateStr;
+            hasShownUnpaidPopupForSession = false;
+            resetDateStateToCurrent();
+            closeTestDateModal();
+            render();
+            checkAndAlertUnpaidThisMonth(appState.currentUser);
+        }
+        function resetTestDateToReal() {
+            simulatedDateStr = null;
+            hasShownUnpaidPopupForSession = false;
+            resetDateStateToCurrent();
+            closeTestDateModal();
+            render();
+            checkAndAlertUnpaidThisMonth(appState.currentUser);
+        }
+        function renderTestDateModalContent() {
+            const content = document.getElementById('test-calendar-content');
+            const firstDay = new Date(testModalYear, testModalMonth - 1, 1).getDay();
+            const totalDays = new Date(testModalYear, testModalMonth, 0).getDate();
+            const currentBaseStr = getCurrentBaseDateStr();
+
+            let daysHTML = '';
+            for (let i = 0; i < firstDay; i++) daysHTML += `<div></div>`;
+            for (let d = 1; d <= totalDays; d++) {
+                const dateStr = `${testModalYear}-${String(testModalMonth).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                const isSelected = dateStr === currentBaseStr;
+                daysHTML += `
+                    <button onclick="selectTestDate('${dateStr}')" class="p-1.5 rounded-lg text-xs font-semibold ${isSelected ? 'bg-indigo-600 text-white font-bold' : 'bg-slate-50 hover:bg-indigo-50 text-slate-700'}">
+                        ${d}
+                    </button>
+                `;
+            }
+
+            content.innerHTML = `
+                <div class="space-y-2.5">
+                    <div class="flex items-center justify-between text-xs font-bold">
+                        <span>${testModalYear}년 ${testModalMonth}월</span>
+                        <div class="space-x-1">
+                            <button onclick="changeTestModalMonth(-1)" class="px-2 py-0.5 bg-slate-100 rounded">이전달</button>
+                            <button onclick="changeTestModalMonth(1)" class="px-2 py-0.5 bg-slate-100 rounded">다음달</button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-7 gap-1 text-center text-xs">
+                        <div class="text-rose-500 font-bold">일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div class="text-indigo-600 font-bold">토</div>
+                        ${daysHTML}
+                    </div>
+                    <div class="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px]">
+                        <span class="text-slate-500">기준일: <strong>${currentBaseStr}</strong></span>
+                        <button onclick="resetTestDateToReal()" class="px-2.5 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold rounded-lg">실제 오늘날짜 복귀</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- Auth Views ---
         function renderInputWithClear(id, type, placeholder, extraAttrs = '') {
             return `
                 <div class="relative flex items-center">
@@ -664,18 +822,18 @@
         function renderMemberMain() {
             const user = appState.currentUser;
             const thisSatStr = getThisSaturdayStr();
-            const dateObj = new Date(thisSatStr);
-            const formattedDate = `${dateObj.getMonth() + 1}월 ${dateObj.getDate()}일 (토요일)`;
+            const parts = thisSatStr.split('-').map(Number);
+            const formattedDate = `${parts[1]}월 ${parts[2]}일 (토요일)`;
 
             const isAssigned = isMemberCurrentlyAssigned(user.name);
             const currentRec = appState.attendanceRecords[thisSatStr] || {};
             const userAtt = currentRec[user.id] || currentRec[user.phone] || 'unselected';
 
-            const { timetable, isFallback } = getTimetableForMonth(appState.viewYear, appState.viewMonth);
+            const { timetable, isFallback } = getTimetableForMonth(appState.viewYear, appState.viewMonth, true);
             const yearMonthKey = `${appState.viewYear}-${String(appState.viewMonth).padStart(2, '0')}`;
             const monthData = appState.monthlySchedule[yearMonthKey];
 
-            const now = new Date();
+            const now = getCurrentBaseDate();
             const nextMonthDate = new Date(now.getFullYear(), now.getMonth() + 1, 1);
             const nextMonthKey = `${nextMonthDate.getFullYear()}-${String(nextMonthDate.getMonth() + 1).padStart(2, '0')}`;
             const nextMonthData = appState.monthlySchedule[nextMonthKey];
@@ -688,6 +846,9 @@
             const userEnrollStatus = enrollMap[user.id] || 'unselected';
             const isPaid = userEnrollStatus === 'paid';
             const isEnrolled = userEnrollStatus === 'enroll' || isPaid;
+
+            const canGoNextScheduleMonth = (appState.viewYear < nextMonthDate.getFullYear()) ||
+                (appState.viewYear === nextMonthDate.getFullYear() && appState.viewMonth < (nextMonthDate.getMonth() + 1));
 
             return `
                 <div class="space-y-2.5">
@@ -711,42 +872,41 @@
                                 </button>
                             </div>
                         </div>
+
+                        <!-- 다음달 레슨안내 (수강회원에게만 노출, 수강/미수강 클릭 취소 가능) -->
+                        <div class="bg-white rounded-xl p-2.5 md:p-3.5 shadow-2xs border border-slate-100 space-y-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <h3 class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                    <i class="fa-solid fa-bullhorn text-indigo-600"></i> 다음달 레슨안내 (${nextMonthDate.getMonth() + 1}월)
+                                </h3>
+                                <div class="flex items-center gap-1">
+                                    <button onclick="toggleNextMonthEnrollment('${user.id}', 'enroll')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${isEnrolled ? 'bg-indigo-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">
+                                        수강
+                                    </button>
+                                    <button onclick="toggleNextMonthEnrollment('${user.id}', 'drop')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${userEnrollStatus === 'drop' ? 'bg-rose-500 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">
+                                        미수강
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="p-2 bg-emerald-50/70 border border-emerald-100 rounded-lg text-[11px] text-slate-700 whitespace-pre-line leading-snug font-medium">${feeNoticeText}</div>
+
+                            <div class="flex items-center justify-between px-1 py-1 gap-1.5">
+                                <div class="text-[11px] font-bold text-slate-800 flex items-center gap-1.5 truncate">
+                                    <span class="w-2 h-2 rounded-full bg-amber-400 inline-block flex-shrink-0"></span>
+                                    <span class="truncate">카카오뱅크 3333-07-4506-100 김보형</span>
+                                </div>
+                                <div class="flex items-center gap-1 flex-shrink-0">
+                                    <button onclick="copyAccountNumber()" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-white text-[10px] font-semibold rounded-md transition flex items-center gap-1">
+                                        <i class="fa-regular fa-copy"></i> 복사
+                                    </button>
+                                    <button onclick="setNextMonthEnrollment('${user.id}', 'paid')" class="px-2 py-1 ${isPaid ? 'bg-emerald-600 text-white font-bold' : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold border border-emerald-200'} text-[10px] rounded-md transition flex items-center gap-1">
+                                        <i class="fa-solid fa-check"></i> 입금완료
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
                     ` : ''}
-
-                    <!-- 다음달 레슨안내 (확성기 아이콘, 수강/미수강 상단 배치, 계좌번호 배경색 삭제 및 입금완료 버튼 추가) -->
-                    <div class="bg-white rounded-xl p-2.5 md:p-3.5 shadow-2xs border border-slate-100 space-y-2">
-                        <div class="flex items-center justify-between gap-2">
-                            <h3 class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                                <i class="fa-solid fa-bullhorn text-indigo-600"></i> 다음달 레슨안내 (${nextMonthDate.getMonth() + 1}월)
-                            </h3>
-                            <div class="flex items-center gap-1">
-                                <button onclick="setNextMonthEnrollment('${user.id}', 'enroll')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${isEnrolled ? 'bg-indigo-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">
-                                    수강
-                                </button>
-                                <button onclick="setNextMonthEnrollment('${user.id}', 'drop')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${userEnrollStatus === 'drop' ? 'bg-rose-500 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">
-                                    미수강
-                                </button>
-                            </div>
-                        </div>
-
-                        <div class="p-2 bg-emerald-50/70 border border-emerald-100 rounded-lg text-[11px] text-slate-700 whitespace-pre-line leading-snug font-medium">${feeNoticeText}</div>
-
-                        <!-- 계좌번호 영역 (배경색 삭제, 복사 + 입금완료 버튼) -->
-                        <div class="flex items-center justify-between px-1 py-1 gap-1.5">
-                            <div class="text-[11px] font-bold text-slate-800 flex items-center gap-1.5 truncate">
-                                <span class="w-2 h-2 rounded-full bg-amber-400 inline-block flex-shrink-0"></span>
-                                <span class="truncate">카카오뱅크 3333-07-4506-100 김보형</span>
-                            </div>
-                            <div class="flex items-center gap-1 flex-shrink-0">
-                                <button onclick="copyAccountNumber()" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-white text-[10px] font-semibold rounded-md transition flex items-center gap-1">
-                                    <i class="fa-regular fa-copy"></i> 복사
-                                </button>
-                                <button onclick="setNextMonthEnrollment('${user.id}', 'paid')" class="px-2 py-1 ${isPaid ? 'bg-emerald-600 text-white font-bold' : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold border border-emerald-200'} text-[10px] rounded-md transition flex items-center gap-1">
-                                    <i class="fa-solid fa-check"></i> 입금완료
-                                </button>
-                            </div>
-                        </div>
-                    </div>
 
                     <!-- 인원배정 시간표 -->
                     <div class="bg-white rounded-xl p-2.5 md:p-3.5 shadow-2xs border border-slate-100 space-y-1.5">
@@ -768,7 +928,7 @@
                         ${renderCompactTimetableHTML(timetable, user.name)}
                     </div>
 
-                    <!-- 레슨일정 안내 -->
+                    <!-- 레슨일정 안내 (현재 기준 다음달까지만 이동 가능) -->
                     <div class="bg-white rounded-xl p-2.5 md:p-3.5 shadow-2xs border border-slate-100 space-y-2">
                         <div class="flex items-center justify-between">
                             <h3 class="text-xs font-bold text-slate-800 flex items-center gap-1">
@@ -777,13 +937,16 @@
                             <div class="flex items-center space-x-1">
                                 <button onclick="navigateMonth(-1)" class="w-5 h-5 flex items-center justify-center rounded border border-slate-200 text-[10px] text-slate-600 hover:bg-slate-50"><i class="fa-solid fa-chevron-left"></i></button>
                                 <span class="text-[11px] font-bold text-indigo-600 px-1.5 py-0.5 bg-indigo-50 rounded">${appState.viewYear}년 ${appState.viewMonth}월</span>
-                                <button onclick="navigateMonth(1)" class="w-5 h-5 flex items-center justify-center rounded border border-slate-200 text-[10px] text-slate-600 hover:bg-slate-50"><i class="fa-solid fa-chevron-right"></i></button>
+                                ${canGoNextScheduleMonth
+                                    ? `<button onclick="navigateMonth(1)" class="w-5 h-5 flex items-center justify-center rounded border border-slate-200 text-[10px] text-slate-600 hover:bg-slate-50"><i class="fa-solid fa-chevron-right"></i></button>`
+                                    : `<button disabled class="w-5 h-5 flex items-center justify-center rounded border border-slate-100 text-[10px] text-slate-300 cursor-not-allowed"><i class="fa-solid fa-chevron-right"></i></button>`
+                                }
                             </div>
                         </div>
 
                         ${(!monthData || !monthData.isRegistered) ? `
                             <div class="py-4 text-center bg-slate-50 rounded-lg border border-dashed border-slate-200">
-                                <p class="text-[11px font-medium text-slate-500">레슨날짜 업데이트 전입니다.</p>
+                                <p class="text-[11px] font-medium text-slate-500">레슨날짜 업데이트 전입니다.</p>
                             </div>
                         ` : `
                             ${renderRealCalendarHTML(appState.viewYear, appState.viewMonth, monthData.dates, false, true)}
@@ -793,7 +956,7 @@
             `;
         }
 
-        // --- Member Time Change Request (회원이름 숨김 & 스크롤 없이 한눈에 표시) ---
+        // --- Member Time Change Request ---
         function renderMemberChangeRequest() {
             const user = appState.currentUser;
             const isAssigned = isMemberCurrentlyAssigned(user.name);
@@ -914,7 +1077,7 @@
             render();
         }
 
-        // --- Admin Attendance ---
+        // --- Admin Attendance (빈자리 회색 채움 + 하단 개발자 문의하기 섹션) ---
         function renderAdminAttendanceMain() {
             const thisSatStr = appState.attendanceViewDate || getThisSaturdayStr();
             const yearMonthKey = thisSatStr.substring(0, 7);
@@ -924,6 +1087,8 @@
             const currentRec = appState.attendanceRecords[thisSatStr] || {};
             const { timetable } = getTimetableForMonth(appState.viewYear, appState.viewMonth);
             const slots = timetable.slots;
+
+            const devRequests = appState.devRequests || [];
 
             return `
                 <div class="space-y-3">
@@ -958,20 +1123,26 @@
                                             <tr>
                                                 ${slots.map((slot, sIdx) => {
                                                     const r = slot.rows[rowIdx];
+                                                    const isEmpty = !r.member;
                                                     const memberUser = appState.users.find(u => u.name === r.member && u.status === 'approved');
                                                     const attStatus = memberUser
                                                         ? (currentRec[memberUser.id] || currentRec[memberUser.phone] || 'unselected')
                                                         : 'unselected';
 
                                                     let bgClass = 'bg-white text-slate-800';
-                                                    if (attStatus === 'attending') bgClass = 'bg-emerald-500 text-white font-bold';
-                                                    else if (attStatus === 'absent') bgClass = 'bg-rose-500 text-white font-bold';
+                                                    if (isEmpty) {
+                                                        bgClass = 'bg-slate-200 text-slate-500';
+                                                    } else if (attStatus === 'attending') {
+                                                        bgClass = 'bg-emerald-500 text-white font-bold';
+                                                    } else if (attStatus === 'absent') {
+                                                        bgClass = 'bg-rose-500 text-white font-bold';
+                                                    }
 
                                                     return `
                                                         <td class="p-1.5 ${sIdx < 2 ? 'border-r border-slate-200' : ''} ${bgClass} transition">
                                                             <div class="flex items-center justify-between px-1">
                                                                 <span class="font-mono text-[10px] opacity-70">${r.range}</span>
-                                                                <span class="font-bold text-xs">${r.member || '빈자리'}</span>
+                                                                <span class="font-bold text-xs">${r.member || ''}</span>
                                                             </div>
                                                         </td>
                                                     `;
@@ -989,13 +1160,71 @@
                             </div>
                         </div>
                     `}
+
+                    <!-- 개발자 문의하기 섹션 -->
+                    <div class="bg-white rounded-2xl p-3.5 shadow-2xs border border-slate-100 space-y-2.5">
+                        <div>
+                            <h3 class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                <i class="fa-solid fa-headset text-slate-500"></i> 문의하기
+                            </h3>
+                            <p class="text-[11px] text-rose-500 font-semibold mt-0.5">개발자한테 문의/요청사항을 적지마세요.</p>
+                        </div>
+
+                        <div class="flex items-center gap-1.5">
+                            <input type="text" id="dev-inquiry-input" value="웬만하면 그냥 참고 사용하는 것을 추천합니다."
+                                class="flex-1 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:border-indigo-600 focus:bg-white">
+                            <button onclick="addDevInquiry()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white font-semibold rounded-xl text-xs flex-shrink-0">
+                                확인
+                            </button>
+                        </div>
+
+                        ${devRequests.length > 0 ? `
+                            <div class="space-y-1 pt-1 border-t border-slate-100">
+                                ${devRequests.map((item, idx) => `
+                                    <div class="flex items-center justify-between px-2.5 py-1.5 bg-slate-50 rounded-lg border border-slate-100 text-xs gap-2">
+                                        <div class="flex items-center gap-2 min-w-0">
+                                            <span class="font-mono text-[10px] text-slate-400 flex-shrink-0">${item.date}</span>
+                                            <span class="text-slate-700 truncate">${item.text}</span>
+                                        </div>
+                                        <button onclick="deleteDevInquiry(${idx})" class="text-slate-400 hover:text-rose-600 px-1 flex-shrink-0" title="삭제">
+                                            <i class="fa-solid fa-xmark"></i>
+                                        </button>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        ` : ''}
+                    </div>
                 </div>
             `;
         }
 
+        function addDevInquiry() {
+            const input = document.getElementById('dev-inquiry-input');
+            if (!input) return;
+            const txt = input.value.trim();
+            if (!txt) return;
+            if (!appState.devRequests) appState.devRequests = [];
+            const nowStr = getCurrentBaseDateStr();
+            appState.devRequests.unshift({
+                date: nowStr,
+                text: txt
+            });
+            input.value = '';
+            saveState();
+            render();
+        }
+
+        function deleteDevInquiry(index) {
+            if (appState.devRequests && appState.devRequests[index]) {
+                appState.devRequests.splice(index, 1);
+                saveState();
+                render();
+            }
+        }
+
         function openAttendanceDateModal() {
             const content = document.getElementById('attendance-calendar-content');
-            const now = new Date();
+            const now = getCurrentBaseDate();
             const maxAllowedSatStr = getThisSaturdayStr();
             const maxYear = now.getFullYear();
             const maxMonth = now.getMonth() + 1;
@@ -1052,7 +1281,7 @@
         }
         function closeAttendanceDateModal() { document.getElementById('attendance-date-modal').classList.add('hidden'); }
         function changeAttendanceModalMonth(dir) {
-            const now = new Date();
+            const now = getCurrentBaseDate();
             const maxYear = now.getFullYear();
             const maxMonth = now.getMonth() + 1;
 
@@ -1073,15 +1302,18 @@
         function renderAdminTimetable() {
             const key = `${appState.timetableYear}-${String(appState.timetableMonth).padStart(2, '0')}`;
             const exists = appState.monthlyTimetables && appState.monthlyTimetables[key];
-            const { timetable } = getTimetableForMonth(appState.timetableYear, appState.timetableMonth);
+            const { timetable } = getTimetableForMonth(appState.timetableYear, appState.timetableMonth, false);
             const pendingRequests = appState.changeRequests.filter(r => r.status === '미응답' || r.status === '처리중');
 
-            const nextMonthDate = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1);
-            const nextMonthKey = `${nextMonthDate.getFullYear()}-${String(nextMonthDate.getMonth() + 1).padStart(2, '0')}`;
-            const enrollMap = (appState.nextMonthEnrollment && appState.nextMonthEnrollment[nextMonthKey]) || {};
+            // 시간표 달력 이동 시 몇월인지 같이 연동
+            const targetEnrollMonthKey = `${appState.timetableYear}-${String(appState.timetableMonth).padStart(2, '0')}`;
+            const enrollMap = (appState.nextMonthEnrollment && appState.nextMonthEnrollment[targetEnrollMonthKey]) || {};
 
-            const approvedMembers = appState.users.filter(u => u.role !== 'admin' && u.status === 'approved');
-            const sortedEnrollUsers = [...approvedMembers].sort((a, b) => {
+            // 수강회원만 표시
+            const approvedEnrolledMembers = appState.users.filter(u =>
+                u.role !== 'admin' && u.status === 'approved' && isMemberCurrentlyAssigned(u.name)
+            );
+            const sortedEnrollUsers = [...approvedEnrolledMembers].sort((a, b) => {
                 const rank = (st) => {
                     if (st === 'paid') return 0;
                     if (st === 'enroll') return 1;
@@ -1121,7 +1353,7 @@
                         ${!isTimetableEditing ? renderCompactTimetableHTML(timetable) : renderEditableTimetableHTML(timetable)}
                     </div>
 
-                    <!-- 시간변경 요청 -->
+                    <!-- 시간변경 요청 (버튼 이름 우측 배치, 사유 하단 줄 분리) -->
                     <div class="bg-amber-50/80 border border-amber-200 rounded-2xl p-3.5 space-y-2">
                         <div class="flex items-center justify-between">
                             <h3 class="font-bold text-xs text-amber-900 flex items-center gap-1.5">
@@ -1136,33 +1368,49 @@
                             <p class="text-xs text-slate-500 py-1">대기중인 시간 변경 요청이 없습니다.</p>
                         ` : `
                             <div class="space-y-1.5">
-                                ${pendingRequests.map(req => `
-                                    <div class="bg-white p-2 rounded-xl border border-amber-100 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
-                                        <div>
-                                            <span class="font-bold text-slate-800">${req.name}</span>
-                                            <span class="text-slate-500 text-[11px] ml-1">(${req.content})</span>
+                                ${pendingRequests.map(req => {
+                                    const splitParts = req.content.split(' / ');
+                                    const desiredTimePart = splitParts[0] || req.content;
+                                    const reasonPart = splitParts.slice(1).join(' / ');
+
+                                    return `
+                                        <div class="bg-white p-2.5 rounded-xl border border-amber-100 text-xs space-y-1">
+                                            <div class="flex items-center justify-between gap-2">
+                                                <div class="min-w-0 truncate">
+                                                    <span class="font-bold text-slate-800">${req.name}</span>
+                                                    <span class="text-indigo-700 font-semibold text-[11px] ml-1.5">${desiredTimePart}</span>
+                                                </div>
+                                                <div class="flex items-center gap-1 flex-shrink-0">
+                                                    <button onclick="applyRequestedSlotToCurrentTimetable('${req.id}')" class="px-2 py-1 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg text-[10px]">
+                                                        시간변경
+                                                    </button>
+                                                    <button onclick="markRequestCompletedFromTimetable('${req.id}')" class="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg text-[10px]">
+                                                        반영완료
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            ${reasonPart ? `
+                                                <div class="text-[11px] text-slate-500 pl-0.5">${reasonPart}</div>
+                                            ` : ''}
                                         </div>
-                                        <div class="flex items-center gap-1 flex-shrink-0">
-                                            <button onclick="applyRequestedSlotToCurrentTimetable('${req.id}')" class="px-2 py-1 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg text-[10px]">
-                                                시간변경
-                                            </button>
-                                            <button onclick="markRequestCompletedFromTimetable('${req.id}')" class="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg text-[10px]">
-                                                반영완료
-                                            </button>
-                                        </div>
-                                    </div>
-                                `).join('')}
+                                    `;
+                                }).join('')}
                             </div>
                         `}
                     </div>
 
-                    <!-- (다음달)월 수강여부 (버튼 클릭 시마다 상태 순환 변경) -->
+                    <!-- (보고있는 달력 월)월 수강여부 (수강회원만 표시, 우측 상단 완료 버튼) -->
                     <div class="bg-white rounded-2xl p-3.5 shadow-2xs border border-slate-100 space-y-2">
                         <div class="flex items-center justify-between">
                             <h3 class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                                <i class="fa-solid fa-user-check text-indigo-600"></i> ${nextMonthDate.getMonth() + 1}월 수강여부
+                                <i class="fa-solid fa-user-check text-indigo-600"></i> ${appState.timetableMonth}월 수강여부
                             </h3>
-                            <span class="text-[10px] text-slate-400">상태 버튼 클릭 시 변경됨</span>
+                            <div class="flex items-center gap-2">
+                                <span class="text-[10px] text-slate-400">클릭 시 상태 변경</span>
+                                <button onclick="markAllEnrolledPaid('${targetEnrollMonthKey}')" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg text-[10px] transition">
+                                    완료
+                                </button>
+                            </div>
                         </div>
                         <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-xs">
                             ${sortedEnrollUsers.map(u => {
@@ -1187,7 +1435,7 @@
                                 return `
                                     <div class="px-2.5 py-1.5 rounded-xl border ${cardBorder} flex items-center justify-between gap-1">
                                         <span class="font-bold text-slate-800 truncate">${u.name}</span>
-                                        <button onclick="cycleNextMonthEnrollmentAdmin('${nextMonthKey}', '${u.id}')" class="px-2 py-0.5 rounded text-[10px] transition flex-shrink-0 ${btnClass}">
+                                        <button onclick="cycleNextMonthEnrollmentAdmin('${targetEnrollMonthKey}', '${u.id}')" class="px-2 py-0.5 rounded text-[10px] transition flex-shrink-0 ${btnClass}">
                                             ${btnText}
                                         </button>
                                     </div>
@@ -1197,6 +1445,20 @@
                     </div>
                 </div>
             `;
+        }
+
+        function markAllEnrolledPaid(monthKey) {
+            if (!appState.nextMonthEnrollment) appState.nextMonthEnrollment = {};
+            if (!appState.nextMonthEnrollment[monthKey]) appState.nextMonthEnrollment[monthKey] = {};
+            const approvedEnrolledMembers = appState.users.filter(u =>
+                u.role !== 'admin' && u.status === 'approved' && isMemberCurrentlyAssigned(u.name)
+            );
+            approvedEnrolledMembers.forEach(u => {
+                appState.nextMonthEnrollment[monthKey][u.id] = 'paid';
+            });
+            saveState();
+            render();
+            showModal('일괄 처리 완료', `${appState.timetableMonth}월 모든 수강회원이 [입금완료] 상태로 변경되었습니다.`, 'fa-solid fa-circle-check');
         }
 
         function cycleNextMonthEnrollmentAdmin(nextMonthKey, userId) {
@@ -1629,7 +1891,7 @@
             }
         }
 
-        // --- Admin Members (가입승인 대기 거부버튼 추가, 비회원 페이지 이동 버튼 추가) ---
+        // --- Admin Members ---
         function renderAdminMembers() {
             const pendingUsers = appState.users.filter(u => u.status === 'pending' && !u.preRegistered);
             const approvedUsers = appState.users.filter(u => u.role !== 'admin' && u.status === 'approved');
@@ -1753,7 +2015,7 @@
             `;
         }
 
-        // --- 비회원 관리 페이지 (문의중 / 가입대기 / 가입거부 / 휴면회원 아코디언) ---
+        // --- 비회원 관리 페이지 ---
         function toggleNonMemberSection(key) {
             nonMemberAccordions[key] = !nonMemberAccordions[key];
             render();
@@ -1792,7 +2054,6 @@
                         </button>
                         ${nonMemberAccordions.inquiry ? `
                             <div class="p-3 space-y-2.5 border-t border-slate-100 text-xs">
-                                <!-- 추가 입력 폼 -->
                                 <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200 space-y-1.5">
                                     <div class="flex gap-1.5">
                                         <input type="text" id="inq-name" placeholder="이름(선택)" class="w-24 px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs">
@@ -1802,7 +2063,6 @@
                                     <input type="text" id="inq-content" placeholder="문의 내용 메모" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs">
                                 </div>
 
-                                <!-- 문의 목록 -->
                                 ${inquiries.length === 0 ? `<p class="text-center text-slate-400 py-2">등록된 문의 내역이 없습니다.</p>` : `
                                     <div class="overflow-x-auto">
                                         <table class="w-full text-left border-collapse text-xs">
@@ -1975,7 +2235,7 @@
                 name: name || '문의자',
                 phone: phone,
                 content: content,
-                date: new Date().toISOString().split('T')[0],
+                date: getCurrentBaseDateStr(),
                 status: '문의중'
             });
             saveState();
@@ -2000,7 +2260,7 @@
             appState.rejectedUsers.unshift({
                 name: target.name,
                 phone: target.phone,
-                rejectedDate: new Date().toISOString().split('T')[0],
+                rejectedDate: getCurrentBaseDateStr(),
                 reason: ''
             });
             saveState();
@@ -2215,8 +2475,14 @@
                 return;
             }
 
-            const approvedCount = appState.users.filter(u => u.id && u.id.startsWith('M')).length;
-            const newId = 'M' + String(approvedCount + 1).padStart(3, '0');
+            const maxNum = appState.users.reduce((max, u) => {
+                if (u.id && u.id.startsWith('M')) {
+                    const num = parseInt(u.id.substring(1), 10);
+                    return num > max ? num : max;
+                }
+                return max;
+            }, 0);
+            const newId = 'M' + String(maxNum + 1).padStart(3, '0');
             appState.users.push({
                 id: newId,
                 phone: phone,
@@ -2224,7 +2490,7 @@
                 password: '',
                 role: 'member',
                 status: 'approved',
-                joinDate: new Date().toISOString().split('T')[0],
+                joinDate: getCurrentBaseDateStr(),
                 memo: '관리자 사전 등록 회원',
                 photos: [],
                 preRegistered: true
@@ -2242,7 +2508,7 @@
             if (!user) return `<div>회원 정보를 불러올 수 없습니다.</div>`;
 
             const joinDate = new Date(user.joinDate || '2026-01-01');
-            const today = new Date();
+            const today = getCurrentBaseDate();
             const saturdays = [];
 
             let curr = new Date(joinDate);
@@ -2389,9 +2655,11 @@
             }
 
             appState.currentUser = found;
+            hasShownUnpaidPopupForSession = false;
             resetDateStateToCurrent();
             saveState();
             render();
+            checkAndAlertUnpaidThisMonth(found);
         }
 
         function handleSignup(event) {
@@ -2430,7 +2698,6 @@
                 }
             }
 
-            // 가입대기 상태에서는 회원번호(id) 부여하지 않고 비회원 구분
             appState.users.push({
                 id: null,
                 phone: phone,
@@ -2438,7 +2705,7 @@
                 password: password,
                 role: 'member',
                 status: 'pending',
-                joinDate: new Date().toISOString().split('T')[0],
+                joinDate: getCurrentBaseDateStr(),
                 memo: '',
                 photos: [],
                 preRegistered: false
@@ -2451,7 +2718,14 @@
             });
         }
 
-        function logout() { appState.currentUser = null; appState.currentView = 'login'; saveState(); render(); }
+        function logout() {
+            appState.currentUser = null;
+            appState.currentView = 'login';
+            simulatedDateStr = null;
+            hasShownUnpaidPopupForSession = false;
+            saveState();
+            render();
+        }
         function goToSignup() { appState.currentView = 'signup'; render(); }
         function goToLogin() { appState.currentView = 'login'; render(); }
         function goToPwReset() { appState.currentView = 'pw_reset'; render(); }
@@ -2468,8 +2742,26 @@
             showModal('저장 완료', `이번주 참석 여부가 [${status === 'attending' ? '참석' : '불참'}]으로 선택되었습니다.`);
         }
 
+        function toggleNextMonthEnrollment(userId, targetStatus) {
+            const now = getCurrentBaseDate();
+            const nextMonthDate = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+            const nextMonthKey = `${nextMonthDate.getFullYear()}-${String(nextMonthDate.getMonth() + 1).padStart(2, '0')}`;
+            if (!appState.nextMonthEnrollment) appState.nextMonthEnrollment = {};
+            if (!appState.nextMonthEnrollment[nextMonthKey]) appState.nextMonthEnrollment[nextMonthKey] = {};
+
+            const current = appState.nextMonthEnrollment[nextMonthKey][userId] || 'unselected';
+            if ((targetStatus === 'enroll' && (current === 'enroll' || current === 'paid')) || (targetStatus === 'drop' && current === 'drop')) {
+                delete appState.nextMonthEnrollment[nextMonthKey][userId];
+                saveState();
+                render();
+                showModal('선택 취소', `다음달(${nextMonthDate.getMonth() + 1}월) 수강 여부 선택이 취소되었습니다.`);
+            } else {
+                setNextMonthEnrollment(userId, targetStatus);
+            }
+        }
+
         function setNextMonthEnrollment(userId, status) {
-            const now = new Date();
+            const now = getCurrentBaseDate();
             const nextMonthDate = new Date(now.getFullYear(), now.getMonth() + 1, 1);
             const nextMonthKey = `${nextMonthDate.getFullYear()}-${String(nextMonthDate.getMonth() + 1).padStart(2, '0')}`;
             if (!appState.nextMonthEnrollment) appState.nextMonthEnrollment = {};
@@ -2572,6 +2864,15 @@
         }
 
         function navigateMonth(dir) {
+            if (appState.currentUser && appState.currentUser.role !== 'admin' && dir > 0) {
+                const now = getCurrentBaseDate();
+                const nextMonthDate = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+                if (appState.viewYear > nextMonthDate.getFullYear() ||
+                    (appState.viewYear === nextMonthDate.getFullYear() && appState.viewMonth >= (nextMonthDate.getMonth() + 1))) {
+                    return;
+                }
+            }
+
             appState.viewMonth += dir;
             if (appState.viewMonth > 12) { appState.viewMonth = 1; appState.viewYear += 1; }
             if (appState.viewMonth < 1) { appState.viewMonth = 12; appState.viewYear -= 1; }
@@ -2613,6 +2914,9 @@
             resetDateStateToCurrent();
             syncFromNetlify();
             render();
+            if (appState.currentUser) {
+                checkAndAlertUnpaidThisMonth(appState.currentUser);
+            }
         };
     </script>
 </body>
