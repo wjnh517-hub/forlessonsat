@@ -142,7 +142,7 @@
             const prevLastDay = prevMonthLastDate.getDate();
             const dayNames = ['일', '월', '화', '수', '목', '금', '토'];
             const prevLastDayName = dayNames[prevMonthLastDate.getDay()];
-            return `${month}월 총 ${classCount}회 레슨 : ${totalFee}원\n※ 레슨비는 선입금으로 ${month}월 ${prevLastDay}일(${prevLastDayName})까지 입금 부탁드립니다.`;
+            return `${month}월 총 ${classCount}회 레슨 : ${totalFee}원\n※ 레슨비는 선입금으로 ${prevmonth}월 ${prevLastDay}일(${prevLastDayName})까지 입금 부탁드립니다.`;
         }
 
         function clearInputField(inputId) {
@@ -378,7 +378,7 @@
             if (!leader) return;
             if (!Array.isArray(leader.linkedMemberIds)) leader.linkedMemberIds = [];
             if (leader.linkedMemberIds.length >= 3) {
-                showModal('제한 안내', '연동회원은 대장 1명당 최대 3명까지 추가할 수 있습니다.');
+                showModal('제한 안내', '연동회원은 대표자 1명당 최대 3명까지 추가할 수 있습니다.');
                 return;
             }
             const candidates = appState.users.filter(u =>
@@ -394,12 +394,12 @@
             modal.innerHTML = `
                 <div class="bg-white rounded-2xl w-full max-w-sm p-4 space-y-3 shadow-xl">
                     <div class="flex items-center justify-between border-b border-slate-100 pb-2">
-                        <h3 class="text-sm font-bold text-slate-900">연동회원(대원) 추가</h3>
+                        <h3 class="text-sm font-bold text-slate-900">연동회원 추가</h3>
                         <button onclick="document.getElementById('linked-member-modal').remove()" class="text-slate-400 hover:text-slate-600 text-sm"><i class="fa-solid fa-xmark"></i></button>
                     </div>
-                    <p class="text-[11px] text-slate-500">대장: <strong>${leader.name}</strong> (${leader.id}) · 현재 ${leader.linkedMemberIds.length}/3명</p>
+                    <p class="text-[11px] text-slate-500">대표회원: <strong>${leader.name}</strong> (${leader.id}) · 현재 ${leader.linkedMemberIds.length}/3명</p>
                     <div class="space-y-1.5">
-                        <label class="block text-[11px] font-bold text-slate-700">신규 대원 등록 (이름만 입력 가능)</label>
+                        <label class="block text-[11px] font-bold text-slate-700">신규 회원 등록</label>
                         <div class="flex gap-2">
                             <input type="text" id="new-linked-name" placeholder="대원 이름" class="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs">
                             <button onclick="submitNewLinkedMember('${leader.id}')" class="px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-semibold">등록</button>
@@ -410,7 +410,7 @@
                         <div class="flex gap-2">
                             <select id="existing-linked-id" class="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white">
                                 <option value="">회원 선택</option>
-                                ${candidates.map(c => `<option value="${c.id}">${c.name} (${c.id}${c.phone ? ' / ' + c.phone : ''})</option>`).join('')}
+                                ${candidates.map(c => `<option value="${c.id}">${c.name} (${c.id}${c.phone : ''})</option>`).join('')}
                             </select>
                             <button onclick="submitExistingLinkedMember('${leader.id}')" class="px-3 py-1.5 bg-slate-700 text-white rounded-lg text-xs font-semibold">기존회원</button>
                         </div>
@@ -423,7 +423,7 @@
         function submitNewLinkedMember(leaderId) {
             const leader = getUserById(leaderId);
             const name = (document.getElementById('new-linked-name')?.value || '').trim();
-            if (!leader || !name) return showModal('입력 필요', '추가할 대원의 이름을 입력해주세요.');
+            if (!leader || !name) return showModal('입력 필요', '추가할 연동회원의 이름을 입력해주세요.');
             const maxNum = appState.users.reduce((max, u) => {
                 if (u.id && u.id.startsWith('M')) {
                     const num = parseInt(u.id.substring(1), 10);
@@ -690,12 +690,12 @@
                         ${renderLogoImage("w-9 h-9")}
                         <div class="truncate">
                             <h1 class="font-bold text-slate-900 text-xs md:text-sm leading-tight truncate">김보형코치의 토요일 주말레슨</h1>
-                            <p class="text-[9px] text-slate-400 font-medium">Badminton Personal Lesson (v.0.0.2)12.17</p>
+                            <p class="text-[9px] text-slate-400 font-medium">Badminton Personal Lesson (v.0.1.2)12.17</p>
                         </div>
                     </div>
                     ${appState.currentUser ? `
                         <div class="flex items-center space-x-1.5 flex-shrink-0">
-                            <span ${isTestUserM010 ? 'onclick="openTestDateModal()" title="클릭하여 테스트 기준 날짜 변경"' : ''} class="text-[11px] font-semibold px-2 py-0.5 ${isTestUserM010 ? 'bg-amber-100 text-amber-900 cursor-pointer ring-1 ring-amber-300' : 'bg-slate-100 text-slate-700'} rounded-full flex items-center gap-1">
+                            <span ${isTestUserM010 ? 'onclick="openTestDateModal()" title="테스트 기준 날짜 변경"' : ''} class="text-[11px] font-semibold px-2 py-0.5 ${isTestUserM010 ? 'bg-amber-100 text-amber-900 cursor-pointer ring-1 ring-amber-300' : 'bg-slate-100 text-slate-700'} rounded-full flex items-center gap-1">
                                 <i class="fa-solid fa-user text-indigo-600 text-[9px]"></i> ${appState.currentUser.role === 'member' ? formatLeaderBannerName(appState.currentUser) : appState.currentUser.name}
                                 ${simulatedDateStr && isTestUserM010 ? `<span class="text-[9px] font-mono text-rose-600">(${simulatedDateStr.slice(5)})</span>` : ''}
                             </span>
@@ -885,9 +885,9 @@
 
                     <div class="p-3 bg-slate-100/80 border border-slate-200 rounded-xl text-[11px] text-slate-600 space-y-1 text-center">
                         <p class="font-bold text-slate-700">테스트 로그인 계정 안내</p>
-                        <p>관리자: <span class="font-mono font-semibold text-slate-800">1234</span> / <span class="font-mono font-semibold text-slate-800">0000</span></p>
-                        <p>데이터전용: <span class="font-mono font-semibold text-slate-800">data</span> / <span class="font-mono font-semibold text-slate-800">data1234</span></p>
-                        <p>테스트회원(박진하): <span class="font-mono font-semibold text-slate-800">01010000009</span> / <span class="font-mono font-semibold text-slate-800">1234</span></p>
+                        <p>관리자: <span class="font-mono font-semibold text-slate-800">1234</span> / <span class="font-mono font-semibold text-slate-800">1234</span></p>
+                        <p>데이터전용: <span class="font-mono font-semibold text-slate-800">data</span> / <span class="font-mono font-semibold text-slate-800">data</span></p>
+                        <p>테스트회원(박진하): <span class="font-mono font-semibold text-slate-800">1111</span> / <span class="font-mono font-semibold text-slate-800">1111</span></p>
                     </div>
                 </div>
             `;
@@ -1956,7 +1956,7 @@
             return `
                 <div class="space-y-3">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <h2 class="text-sm font-bold text-slate-900">일정/금액 관리</h2>
+                        <h2 class="text-sm font-bold text-slate-900">일정 관리 / 레슨비 공지</h2>
                         
                         <div class="flex items-center justify-between sm:justify-end gap-2">
                             <div class="flex items-center space-x-1">
@@ -1991,7 +1991,7 @@
                     <div class="bg-white rounded-2xl p-3.5 shadow-2xs border border-slate-100 space-y-2">
                         <div class="flex items-center justify-between">
                             <h3 class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                                <i class="fa-solid fa-won-sign text-emerald-600"></i> ${appState.viewYear}년 ${appState.viewMonth}월 금액공지
+                                <i class="fa-solid fa-won-sign text-emerald-600"></i> 레슨비 공지
                             </h3>
                             <button onclick="saveFeeNoticeForMonth()" class="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg text-[11px] transition flex items-center gap-1">
                                 <i class="fa-solid fa-floppy-disk"></i> 저장
@@ -2027,11 +2027,11 @@
 
             return `
                 <div class="space-y-4">
-                    <h2 class="text-sm font-bold text-slate-900">시간 변경 및 신규 신청 관리</h2>
+                    <h2 class="text-sm font-bold text-slate-900">변경요청/신규신청</h2>
 
                     <div class="space-y-1.5">
                         <h3 class="text-xs font-bold text-rose-700 flex items-center gap-1.5">
-                            <span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span> [미응답] 항목 (${unresponded.length}건)
+                            <span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span> [미응답] (${unresponded.length}건)
                         </h3>
                         ${unresponded.length === 0 ? `
                             <div class="bg-white p-2.5 rounded-xl text-center text-xs text-slate-400 border border-slate-100">미응답 신규 건이 없습니다.</div>
@@ -2044,7 +2044,7 @@
 
                     <div class="space-y-1.5">
                         <h3 class="text-xs font-bold text-amber-700 flex items-center gap-1.5">
-                            <span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span> [처리중] 항목 (${processing.length}건)
+                            <span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span> [처리중] (${processing.length}건)
                         </h3>
                         ${processing.length === 0 ? `
                             <div class="bg-white p-2.5 rounded-xl text-center text-xs text-slate-400 border border-slate-100">처리중 항목이 없습니다.</div>
@@ -2057,7 +2057,7 @@
 
                     <div class="space-y-1.5">
                         <h3 class="text-xs font-bold text-emerald-700 flex items-center gap-1.5">
-                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span> [처리완료] 항목 (${completed.length}건 - 클릭하여 상세수정)
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span> [처리완료] (${completed.length}건)
                         </h3>
                         ${completed.length === 0 ? `
                             <div class="bg-white p-2.5 rounded-xl text-center text-xs text-slate-400 border border-slate-100">처리완료 항목이 없습니다.</div>
@@ -2242,10 +2242,10 @@
             return `
                 <div class="space-y-3.5">
                     <div class="flex items-center justify-between">
-                        <h2 class="text-sm font-bold text-slate-900">회원 관리</h2>
+                        <h2 class="text-sm font-bold text-slate-900">회원관리</h2>
                         <div class="flex items-center gap-1.5">
                             <button onclick="goToAdminMemberAdd()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl text-xs shadow-2xs transition flex items-center gap-1">
-                                <i class="fa-solid fa-user-plus"></i> 회원추가
+                                <i class="fa-solid fa-user-plus"></i> 사전등록
                             </button>
                             <button onclick="setAdminTab('non_members')" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-800 text-white font-semibold rounded-xl text-xs shadow-2xs transition flex items-center gap-1">
                                 <i class="fa-solid fa-user-tag"></i> 비회원
@@ -2256,7 +2256,7 @@
                     ${pendingUsers.length > 0 ? `
                         <div class="bg-amber-50/70 border border-amber-200 rounded-2xl p-3 space-y-2">
                             <h3 class="font-bold text-amber-900 text-xs flex items-center gap-1">
-                                <i class="fa-solid fa-triangle-exclamation text-amber-600"></i> 가입 승인 대기 회원 (${pendingUsers.length}명)
+                                <i class="fa-solid fa-triangle-exclamation text-amber-600"></i> 가입대기 (${pendingUsers.length}명)
                             </h3>
                             <div class="space-y-1.5">
                                 ${pendingUsers.map(u => `
@@ -2281,7 +2281,7 @@
 
                     <div class="bg-white rounded-2xl shadow-2xs border border-slate-100 overflow-hidden">
                         <div class="p-2.5 bg-indigo-50/50 border-b border-slate-100 font-bold text-xs text-indigo-900 flex items-center justify-between">
-                            <span><i class="fa-solid fa-user-check mr-1 text-indigo-600"></i>수강 회원 목록</span>
+                            <span><i class="fa-solid fa-user-check mr-1 text-indigo-600"></i>수강 회원</span>
                             <span class="text-[11px] font-normal text-slate-500">${enrolledUsers.length}명</span>
                         </div>
                         <div class="overflow-x-auto">
@@ -2317,7 +2317,7 @@
 
                     <div class="bg-white rounded-2xl shadow-2xs border border-slate-100 overflow-hidden">
                         <div class="p-2.5 bg-slate-100/70 border-b border-slate-100 font-bold text-xs text-slate-700 flex items-center justify-between">
-                            <span><i class="fa-solid fa-user-clock mr-1 text-slate-500"></i>미수강 회원 목록</span>
+                            <span><i class="fa-solid fa-user-clock mr-1 text-slate-500"></i>미수강 회원</span>
                             <span class="text-[11px] font-normal text-slate-500">${unenrolledUsers.length}명</span>
                         </div>
                         <div class="overflow-x-auto">
@@ -2382,9 +2382,9 @@
                 <div class="space-y-3">
                     <div class="flex items-center justify-between">
                         <button onclick="setAdminTab('members')" class="text-xs font-medium text-slate-500 hover:text-slate-800">
-                            <i class="fa-solid fa-arrow-left mr-1"></i> 회원관리로
+                            <i class="fa-solid fa-arrow-left mr-1"></i> 회원관리
                         </button>
-                        <h2 class="text-sm font-bold text-slate-900">비회원 및 휴면회원 관리</h2>
+                        <h2 class="text-sm font-bold text-slate-900">비회원 관리</h2>
                         <div></div>
                     </div>
 
@@ -3150,7 +3150,7 @@
             const reason = document.getElementById('change-reason').value.trim();
 
             if (!checked) {
-                showModal('선택 필요', '희망 레슨 시간 항목을 선택해주세요.');
+                showModal('선택 필요', '희망하는 시간을 선택해주세요.');
                 return;
             }
 
