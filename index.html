@@ -883,7 +883,7 @@
 
                     <div class="flex items-center justify-between px-2 text-xs">
                         <button onclick="goToSignup()" class="text-indigo-600 font-semibold hover:underline">
-                            가입신청 바로가기
+                            가입신청
                         </button>
                         <button onclick="goToPwReset()" class="text-slate-500 hover:text-slate-800 font-medium">
                             비밀번호 재설정
@@ -891,10 +891,10 @@
                     </div>
 
                     <div class="p-3 bg-slate-100/80 border border-slate-200 rounded-xl text-[11px] text-slate-600 space-y-1 text-center">
-                        <p class="font-bold text-slate-700">테스트 로그인 계정 안내</p>
+                        <p class="font-bold text-slate-700">임시 로그인 계정 안내</p>
                         <p>관리자: <span class="font-mono font-semibold text-slate-800">1234</span> / <span class="font-mono font-semibold text-slate-800">0000</span></p>
                         <p>데이터전용: <span class="font-mono font-semibold text-slate-800">data</span> / <span class="font-mono font-semibold text-slate-800">data1234</span></p>
-                        <p>테스트회원(박진하): <span class="font-mono font-semibold text-slate-800">01010000009</span> / <span class="font-mono font-semibold text-slate-800">1234</span></p>
+                        <p>테스트회원(박진하): <span class="font-mono font-semibold text-slate-800">1111</span> / <span class="font-mono font-semibold text-slate-800">1111</span></p>
                     </div>
                 </div>
             `;
@@ -1135,16 +1135,16 @@
                             <div class="bg-rose-600 rounded-xl p-3.5 text-white shadow-sm text-center space-y-1.5">
                                 <span class="text-[10px] text-rose-100 font-semibold block leading-none">${formattedDate}</span>
                                 <p class="text-sm md:text-base font-extrabold leading-snug tracking-tight">
-                                    이번주는 레슨이 없습니다!<br>일정에 착오없으시길 바랍니다.
+                                    이번주는 레슨이 없습니다!<br>일정에 착오 없으시길 바랍니다.
                                 </p>
                             </div>
                         ` : `
                             <div class="bg-gradient-to-r from-indigo-600 to-violet-600 rounded-xl p-3 text-white shadow-sm space-y-2">
                                 <div class="flex items-center justify-between">
                                     <div>
-                                        <span class="text-[10px] text-indigo-200 font-semibold block leading-none mb-0.5">금주 레슨 참석 여부 확인</span>
+                                        <span class="text-[10px] text-indigo-200 font-semibold block leading-none mb-0.5">레슨 참석 여부</span>
                                         <h2 class="text-xs md:text-sm font-bold flex items-center gap-1">
-                                            <i class="fa-solid fa-calendar-day text-[11px]"></i> 금주 레슨날짜 : ${formattedDate}
+                                            <i class="fa-solid fa-calendar-day text-[11px]"></i> 이번주 레슨일 : ${formattedDate}
                                         </h2>
                                     </div>
                                 </div>
@@ -1173,7 +1173,7 @@
                             <div class="bg-white rounded-xl p-2.5 md:p-3.5 shadow-2xs border border-slate-100 space-y-2">
                                 <div class="flex items-center justify-between gap-2">
                                     <h3 ${isPaid ? 'onclick="toggleNextMonthNoticeExpand()"' : ''} class="text-xs font-bold text-slate-800 flex items-center gap-1.5 ${isPaid ? 'cursor-pointer' : ''}">
-                                        <i class="fa-solid fa-bullhorn text-indigo-600"></i> 다음달 레슨안내 (${nextMonthDate.getMonth() + 1}월)
+                                        <i class="fa-solid fa-bullhorn text-indigo-600"></i> 레슨비 공지 (${nextMonthDate.getMonth() + 1}월)
                                         ${isPaid ? '<i class="fa-solid fa-chevron-up text-slate-400 text-[10px] ml-0.5"></i>' : ''}
                                     </h3>
                                     <div class="flex items-center gap-1">
@@ -1209,7 +1209,7 @@
                     <div class="bg-white rounded-xl p-2.5 md:p-3.5 shadow-2xs border border-slate-100 space-y-1.5">
                         <div class="flex items-center justify-between">
                             <h3 class="text-xs font-bold text-slate-800 flex items-center gap-1">
-                                <i class="fa-solid fa-table text-indigo-600"></i> 인원배정 시간표 (${appState.viewMonth}월)
+                                <i class="fa-solid fa-table text-indigo-600"></i> ${appState.viewMonth}월 시간표
                             </h3>
                             <button onclick="goToMemberChange()" class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold rounded-lg transition flex items-center gap-1">
                                 <i class="fa-solid fa-clock text-[9px]"></i> ${isAssigned ? '시간변경요청' : '레슨신청'}
@@ -1228,7 +1228,7 @@
                     <div class="bg-white rounded-xl p-2.5 md:p-3.5 shadow-2xs border border-slate-100 space-y-2">
                         <div class="flex items-center justify-between">
                             <h3 class="text-xs font-bold text-slate-800 flex items-center gap-1">
-                                <i class="fa-solid fa-calendar text-indigo-600"></i> 레슨일정 안내
+                                <i class="fa-solid fa-calendar text-indigo-600"></i> 레슨일정
                             </h3>
                             <div class="flex items-center space-x-1">
                                 <button onclick="navigateMonth(-1)" class="w-5 h-5 flex items-center justify-center rounded border border-slate-200 text-[10px] text-slate-600 hover:bg-slate-50"><i class="fa-solid fa-chevron-left"></i></button>
@@ -1712,7 +1712,7 @@
                             <div class="flex items-center gap-2">
                                 <span class="text-[10px] text-slate-400">클릭 시 상태 변경</span>
                                 <button onclick="markAllEnrolledPaid('${targetEnrollMonthKey}')" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg text-[10px] transition">
-                                    완료
+                                    전체입완
                                 </button>
                             </div>
                         </div>
@@ -2035,7 +2035,7 @@
 
             return `
                 <div class="space-y-4">
-                    <h2 class="text-sm font-bold text-slate-900">변경요청/신규신청</h2>
+                    <h2 class="text-sm font-bold text-slate-900">변경 요청 / 신규 신청</h2>
 
                     <div class="space-y-1.5">
                         <h3 class="text-xs font-bold text-rose-700 flex items-center gap-1.5">
