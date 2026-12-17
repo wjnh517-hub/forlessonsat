@@ -441,7 +441,7 @@
                         ${renderLogoImage("w-9 h-9")}
                         <div class="truncate">
                             <h1 class="font-bold text-slate-900 text-xs md:text-sm leading-tight truncate">김보형코치의 토요일 주말레슨</h1>
-                            <p class="text-[9px] text-slate-400 font-medium">Badminton Personal Lesson (v.0.0.1)12.16</p>
+                            <p class="text-[9px] text-slate-400 font-medium">Badminton Personal Lesson (v.0.0.2)12.17</p>
                         </div>
                     </div>
                     ${appState.currentUser ? `
@@ -867,9 +867,9 @@
                     ${isAssigned ? `
                         ${isThisSatOffOrHoliday ? `
                             <div class="bg-rose-600 rounded-xl p-3.5 text-white shadow-sm text-center space-y-1.5">
-                                <span class="text-[10px] text-rose-100 font-semibold block leading-none">금주 레슨날짜 : ${formattedDate}</span>
+                                <span class="text-[10px] text-rose-100 font-semibold block leading-none">${formattedDate}</span>
                                 <p class="text-sm md:text-base font-extrabold leading-snug tracking-tight">
-                                    오늘은 레슨이 없습니다!<br>레슨일정에 착오없으시길 바랍니다.
+                                    이번주는 레슨이 없습니다!<br>일정에 착오없으시길 바랍니다.
                                 </p>
                             </div>
                         ` : `
