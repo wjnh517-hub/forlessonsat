@@ -138,11 +138,13 @@
         function generateDefaultFeeNotice(year, month, datesMap = {}) {
             const classCount = Object.values(datesMap).filter(v => v === 'class').length;
             const totalFee = (classCount * 25000).toLocaleString('ko-KR');
+            const prevMonthDate = new Date(year, month - 2, 1);
+            const prevMonth = prevMonthDate.getMonth() + 1;
             const prevMonthLastDate = new Date(year, month - 1, 0);
             const prevLastDay = prevMonthLastDate.getDate();
             const dayNames = ['일', '월', '화', '수', '목', '금', '토'];
             const prevLastDayName = dayNames[prevMonthLastDate.getDay()];
-            return `${month}월 총 ${classCount}회 레슨 : ${totalFee}원\n※ 레슨비는 선입금으로 ${prevmonth}월 ${prevLastDay}일(${prevLastDayName})까지 입금 부탁드립니다.`;
+            return `${month}월 총 ${classCount}회 레슨 : ${totalFee}원\n※ 레슨비는 선입금으로 ${prevMonth}월 ${prevLastDay}일(${prevLastDayName})까지 입금 부탁드립니다.`;
         }
 
         function clearInputField(inputId) {
@@ -294,8 +296,7 @@
                     const remoteData = await res.json();
                     if (remoteData && typeof remoteData === 'object') {
                         const loggedUser = appState.currentUser;
-                        appState = remoteData;
-                        appState.currentUser = loggedUser;
+                        appState = { ...defaultState, ...remoteData, currentUser: loggedUser };
                         if (!appState.inquiries) appState.inquiries = [];
                         if (!appState.rejectedUsers) appState.rejectedUsers = [];
                         if (!appState.dormantUsers) appState.dormantUsers = [];
@@ -303,6 +304,9 @@
                         resetDateStateToCurrent();
                         localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
                         render();
+                        if (appState.currentUser) {
+                            checkAndAlertUnpaidThisMonth(appState.currentUser);
+                        }
                     }
                 }
             } catch (err) {}
@@ -410,7 +414,7 @@
                         <div class="flex gap-2">
                             <select id="existing-linked-id" class="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white">
                                 <option value="">회원 선택</option>
-                                ${candidates.map(c => `<option value="${c.id}">${c.name} (${c.id}${c.phone : ''})</option>`).join('')}
+                                ${candidates.map(c => `<option value="${c.id}">${c.name} (${c.id}${c.phone ? ` · ${c.phone}` : ''})</option>`).join('')}
                             </select>
                             <button onclick="submitExistingLinkedMember('${leader.id}')" class="px-3 py-1.5 bg-slate-700 text-white rounded-lg text-xs font-semibold">기존회원</button>
                         </div>
@@ -427,7 +431,7 @@
             const maxNum = appState.users.reduce((max, u) => {
                 if (u.id && u.id.startsWith('M')) {
                     const num = parseInt(u.id.substring(1), 10);
-                    return num > max ? num : max;
+                    return !isNaN(num) && num > max ? num : max;
                 }
                 return max;
             }, 0);
@@ -533,7 +537,7 @@
                 const parsed = JSON.parse(ta.value);
                 if (!parsed || typeof parsed !== 'object') throw new Error('올바른 JSON 객체가 아닙니다.');
                 const keepUser = appState.currentUser;
-                appState = { ...parsed, currentUser: keepUser };
+                appState = { ...defaultState, ...parsed, currentUser: keepUser };
                 saveState();
                 document.getElementById('bulk-data-modal')?.remove();
                 render();
@@ -580,6 +584,9 @@
 
         function copyAccountNumber() {
             const text = '3333-07-4506-100';
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).catch(() => {});
+            }
             const temp = document.createElement('textarea');
             temp.value = text;
             document.body.appendChild(temp);
@@ -885,9 +892,9 @@
 
                     <div class="p-3 bg-slate-100/80 border border-slate-200 rounded-xl text-[11px] text-slate-600 space-y-1 text-center">
                         <p class="font-bold text-slate-700">테스트 로그인 계정 안내</p>
-                        <p>관리자: <span class="font-mono font-semibold text-slate-800">1234</span> / <span class="font-mono font-semibold text-slate-800">1234</span></p>
-                        <p>데이터전용: <span class="font-mono font-semibold text-slate-800">data</span> / <span class="font-mono font-semibold text-slate-800">data</span></p>
-                        <p>테스트회원(박진하): <span class="font-mono font-semibold text-slate-800">1111</span> / <span class="font-mono font-semibold text-slate-800">1111</span></p>
+                        <p>관리자: <span class="font-mono font-semibold text-slate-800">1234</span> / <span class="font-mono font-semibold text-slate-800">0000</span></p>
+                        <p>데이터전용: <span class="font-mono font-semibold text-slate-800">data</span> / <span class="font-mono font-semibold text-slate-800">data1234</span></p>
+                        <p>테스트회원(박진하): <span class="font-mono font-semibold text-slate-800">01010000009</span> / <span class="font-mono font-semibold text-slate-800">1234</span></p>
                     </div>
                 </div>
             `;
@@ -1498,9 +1505,10 @@
                 date: nowStr,
                 text: txt
             });
-            input.value = '';
             saveState();
             render();
+            const nextInput = document.getElementById('dev-inquiry-input');
+            if (nextInput) nextInput.value = '';
         }
 
         function deleteDevInquiry(index) {
@@ -2837,7 +2845,7 @@
             const maxNum = appState.users.reduce((max, u) => {
                 if (u.id && u.id.startsWith('M')) {
                     const num = parseInt(u.id.substring(1), 10);
-                    return num > max ? num : max;
+                    return !isNaN(num) && num > max ? num : max;
                 }
                 return max;
             }, 0);
@@ -3199,7 +3207,7 @@
                     const maxNum = appState.users.reduce((max, u) => {
                         if (u.id && u.id.startsWith('M')) {
                             const num = parseInt(u.id.substring(1), 10);
-                            return num > max ? num : max;
+                            return !isNaN(num) && num > max ? num : max;
                         }
                         return max;
                     }, 0);
@@ -3284,8 +3292,8 @@
 
         window.onload = function() {
             resetDateStateToCurrent();
-            syncFromNetlify();
             render();
+            syncFromNetlify();
             if (appState.currentUser) {
                 checkAndAlertUnpaidThisMonth(appState.currentUser);
             }
