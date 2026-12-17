@@ -94,6 +94,7 @@
 
         let simulatedDateStr = null; // M010 테스트용 날짜 오버라이드 ('YYYY-MM-DD')
         let hasShownUnpaidPopupForSession = false;
+        let isNextMonthNoticeExpanded = false; // 입금완료 시 다음 접속부터 최소화 상태 유지 (클릭 시 펼침)
 
         function getCurrentBaseDate() {
             if (simulatedDateStr) {
@@ -531,6 +532,7 @@
         function selectTestDate(dateStr) {
             simulatedDateStr = dateStr;
             hasShownUnpaidPopupForSession = false;
+            isNextMonthNoticeExpanded = false;
             resetDateStateToCurrent();
             closeTestDateModal();
             render();
@@ -539,6 +541,7 @@
         function resetTestDateToReal() {
             simulatedDateStr = null;
             hasShownUnpaidPopupForSession = false;
+            isNextMonthNoticeExpanded = false;
             resetDateStateToCurrent();
             closeTestDateModal();
             render();
@@ -818,12 +821,21 @@
             `;
         }
 
+        function toggleNextMonthNoticeExpand() {
+            isNextMonthNoticeExpanded = !isNextMonthNoticeExpanded;
+            render();
+        }
+
         // --- Member Main ---
         function renderMemberMain() {
             const user = appState.currentUser;
             const thisSatStr = getThisSaturdayStr();
             const parts = thisSatStr.split('-').map(Number);
             const formattedDate = `${parts[1]}월 ${parts[2]}일 (토요일)`;
+
+            const satYMKey = thisSatStr.substring(0, 7);
+            const satMonthSchedule = appState.monthlySchedule[satYMKey];
+            const isThisSatOffOrHoliday = Boolean(HOLIDAYS_DB[thisSatStr]) || (satMonthSchedule && satMonthSchedule.dates && satMonthSchedule.dates[thisSatStr] === 'off');
 
             const isAssigned = isMemberCurrentlyAssigned(user.name);
             const currentRec = appState.attendanceRecords[thisSatStr] || {};
@@ -853,59 +865,80 @@
             return `
                 <div class="space-y-2.5">
                     ${isAssigned ? `
-                        <div class="bg-gradient-to-r from-indigo-600 to-violet-600 rounded-xl p-3 text-white shadow-sm space-y-2">
-                            <div class="flex items-center justify-between">
-                                <div>
-                                    <span class="text-[10px] text-indigo-200 font-semibold block leading-none mb-0.5">금주 레슨 참석 여부 확인</span>
-                                    <h2 class="text-xs md:text-sm font-bold flex items-center gap-1">
-                                        <i class="fa-solid fa-calendar-day text-[11px]"></i> 금주 레슨날짜 : ${formattedDate}
-                                    </h2>
+                        ${isThisSatOffOrHoliday ? `
+                            <div class="bg-rose-600 rounded-xl p-3.5 text-white shadow-sm text-center space-y-1.5">
+                                <span class="text-[10px] text-rose-100 font-semibold block leading-none">금주 레슨날짜 : ${formattedDate}</span>
+                                <p class="text-sm md:text-base font-extrabold leading-snug tracking-tight">
+                                    오늘은 레슨이 없습니다!<br>레슨일정에 착오없으시길 바랍니다.
+                                </p>
+                            </div>
+                        ` : `
+                            <div class="bg-gradient-to-r from-indigo-600 to-violet-600 rounded-xl p-3 text-white shadow-sm space-y-2">
+                                <div class="flex items-center justify-between">
+                                    <div>
+                                        <span class="text-[10px] text-indigo-200 font-semibold block leading-none mb-0.5">금주 레슨 참석 여부 확인</span>
+                                        <h2 class="text-xs md:text-sm font-bold flex items-center gap-1">
+                                            <i class="fa-solid fa-calendar-day text-[11px]"></i> 금주 레슨날짜 : ${formattedDate}
+                                        </h2>
+                                    </div>
                                 </div>
-                            </div>
 
-                            <div class="flex items-center gap-2">
-                                <button onclick="setAttendanceForThisSaturday('${user.id}', 'attending')" class="flex-1 py-1.5 rounded-lg font-bold text-xs transition ${userAtt === 'attending' ? 'bg-emerald-500 text-white border border-white' : 'bg-white/10 text-white hover:bg-white/20 border border-white/20'} flex items-center justify-center gap-1">
-                                    <i class="fa-solid fa-circle-check"></i> 참석
-                                </button>
-                                <button onclick="setAttendanceForThisSaturday('${user.id}', 'absent')" class="flex-1 py-1.5 rounded-lg font-bold text-xs transition ${userAtt === 'absent' ? 'bg-rose-500 text-white border border-white' : 'bg-white/10 text-white hover:bg-white/20 border border-white/20'} flex items-center justify-center gap-1">
-                                    <i class="fa-solid fa-circle-xmark"></i> 불참
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- 다음달 레슨안내 (수강회원에게만 노출, 수강/미수강 클릭 취소 가능) -->
-                        <div class="bg-white rounded-xl p-2.5 md:p-3.5 shadow-2xs border border-slate-100 space-y-2">
-                            <div class="flex items-center justify-between gap-2">
-                                <h3 class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                                    <i class="fa-solid fa-bullhorn text-indigo-600"></i> 다음달 레슨안내 (${nextMonthDate.getMonth() + 1}월)
-                                </h3>
-                                <div class="flex items-center gap-1">
-                                    <button onclick="toggleNextMonthEnrollment('${user.id}', 'enroll')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${isEnrolled ? 'bg-indigo-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">
-                                        수강
+                                <div class="flex items-center gap-2">
+                                    <button onclick="setAttendanceForThisSaturday('${user.id}', 'attending')" class="flex-1 py-1.5 rounded-lg font-bold text-xs transition ${userAtt === 'attending' ? 'bg-emerald-500 text-white border border-white' : 'bg-white/10 text-white hover:bg-white/20 border border-white/20'} flex items-center justify-center gap-1">
+                                        <i class="fa-solid fa-circle-check"></i> 참석
                                     </button>
-                                    <button onclick="toggleNextMonthEnrollment('${user.id}', 'drop')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${userEnrollStatus === 'drop' ? 'bg-rose-500 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">
-                                        미수강
+                                    <button onclick="setAttendanceForThisSaturday('${user.id}', 'absent')" class="flex-1 py-1.5 rounded-lg font-bold text-xs transition ${userAtt === 'absent' ? 'bg-rose-500 text-white border border-white' : 'bg-white/10 text-white hover:bg-white/20 border border-white/20'} flex items-center justify-center gap-1">
+                                        <i class="fa-solid fa-circle-xmark"></i> 불참
                                     </button>
                                 </div>
                             </div>
+                        `}
 
-                            <div class="p-2 bg-emerald-50/70 border border-emerald-100 rounded-lg text-[11px] text-slate-700 whitespace-pre-line leading-snug font-medium">${feeNoticeText}</div>
-
-                            <div class="flex items-center justify-between px-1 py-1 gap-1.5">
-                                <div class="text-[11px] font-bold text-slate-800 flex items-center gap-1.5 truncate">
-                                    <span class="w-2 h-2 rounded-full bg-amber-400 inline-block flex-shrink-0"></span>
-                                    <span class="truncate">카카오뱅크 3333-07-4506-100 김보형</span>
+                        <!-- 다음달 레슨안내 (입금완료 상태일 경우 다음 접속부터 최소화 표시, 클릭 시 펼침) -->
+                        ${isPaid && !isNextMonthNoticeExpanded ? `
+                            <div onclick="toggleNextMonthNoticeExpand()" class="bg-white rounded-xl px-3 py-2 shadow-2xs border border-emerald-200 flex items-center justify-between cursor-pointer hover:bg-emerald-50/40 transition">
+                                <div class="flex items-center gap-2">
+                                    <i class="fa-solid fa-bullhorn text-emerald-600 text-xs"></i>
+                                    <span class="text-xs font-bold text-slate-800">다음달 레슨안내 (${nextMonthDate.getMonth() + 1}월)</span>
+                                    <span class="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-bold rounded-full">입금완료</span>
                                 </div>
-                                <div class="flex items-center gap-1 flex-shrink-0">
-                                    <button onclick="copyAccountNumber()" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-white text-[10px] font-semibold rounded-md transition flex items-center gap-1">
-                                        <i class="fa-regular fa-copy"></i> 복사
-                                    </button>
-                                    <button onclick="setNextMonthEnrollment('${user.id}', 'paid')" class="px-2 py-1 ${isPaid ? 'bg-emerald-600 text-white font-bold' : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold border border-emerald-200'} text-[10px] rounded-md transition flex items-center gap-1">
-                                        <i class="fa-solid fa-check"></i> 입금완료
-                                    </button>
+                                <i class="fa-solid fa-chevron-down text-slate-400 text-xs"></i>
+                            </div>
+                        ` : `
+                            <div class="bg-white rounded-xl p-2.5 md:p-3.5 shadow-2xs border border-slate-100 space-y-2">
+                                <div class="flex items-center justify-between gap-2">
+                                    <h3 ${isPaid ? 'onclick="toggleNextMonthNoticeExpand()"' : ''} class="text-xs font-bold text-slate-800 flex items-center gap-1.5 ${isPaid ? 'cursor-pointer' : ''}">
+                                        <i class="fa-solid fa-bullhorn text-indigo-600"></i> 다음달 레슨안내 (${nextMonthDate.getMonth() + 1}월)
+                                        ${isPaid ? '<i class="fa-solid fa-chevron-up text-slate-400 text-[10px] ml-0.5"></i>' : ''}
+                                    </h3>
+                                    <div class="flex items-center gap-1">
+                                        <button onclick="toggleNextMonthEnrollment('${user.id}', 'enroll')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${isEnrolled ? 'bg-indigo-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">
+                                            수강
+                                        </button>
+                                        <button onclick="toggleNextMonthEnrollment('${user.id}', 'drop')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${userEnrollStatus === 'drop' ? 'bg-rose-500 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">
+                                            미수강
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="p-2 bg-emerald-50/70 border border-emerald-100 rounded-lg text-[11px] text-slate-700 whitespace-pre-line leading-snug font-medium">${feeNoticeText}</div>
+
+                                <div class="flex items-center justify-between px-1 py-1 gap-1.5">
+                                    <div class="text-[11px] font-bold text-slate-800 flex items-center gap-1.5 truncate">
+                                        <span class="w-2 h-2 rounded-full bg-amber-400 inline-block flex-shrink-0"></span>
+                                        <span class="truncate">카카오뱅크 3333-07-4506-100 김보형</span>
+                                    </div>
+                                    <div class="flex items-center gap-1 flex-shrink-0">
+                                        <button onclick="copyAccountNumber()" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-white text-[10px] font-semibold rounded-md transition flex items-center gap-1">
+                                            <i class="fa-regular fa-copy"></i> 복사
+                                        </button>
+                                        <button onclick="setNextMonthEnrollment('${user.id}', 'paid')" class="px-2 py-1 ${isPaid ? 'bg-emerald-600 text-white font-bold' : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold border border-emerald-200'} text-[10px] rounded-md transition flex items-center gap-1">
+                                            <i class="fa-solid fa-check"></i> 입금완료
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
-                        </div>
+                        `}
                     ` : ''}
 
                     <!-- 인원배정 시간표 -->
@@ -1077,7 +1110,7 @@
             render();
         }
 
-        // --- Admin Attendance (빈자리 회색 채움 + 하단 개발자 문의하기 섹션) ---
+        // --- Admin Attendance ---
         function renderAdminAttendanceMain() {
             const thisSatStr = appState.attendanceViewDate || getThisSaturdayStr();
             const yearMonthKey = thisSatStr.substring(0, 7);
@@ -1298,8 +1331,13 @@
         }
         function selectAttendanceDate(dateStr) { appState.attendanceViewDate = dateStr; closeAttendanceDateModal(); render(); }
 
-        // --- Admin Timetable ---
+        // --- Admin Timetable (다음달 제한 + 인라인 표 수정 + 전달 불러오기 버튼) ---
         function renderAdminTimetable() {
+            const now = getCurrentBaseDate();
+            const nextMonthDate = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+            const canGoNextTimetableMonth = (appState.timetableYear < nextMonthDate.getFullYear()) ||
+                (appState.timetableYear === nextMonthDate.getFullYear() && appState.timetableMonth < (nextMonthDate.getMonth() + 1));
+
             const key = `${appState.timetableYear}-${String(appState.timetableMonth).padStart(2, '0')}`;
             const exists = appState.monthlyTimetables && appState.monthlyTimetables[key];
             const { timetable } = getTimetableForMonth(appState.timetableYear, appState.timetableMonth, false);
@@ -1330,18 +1368,27 @@
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <h2 class="text-sm font-bold text-slate-900">시간표 관리</h2>
                         
-                        <div class="flex items-center space-x-2">
+                        <div class="flex items-center space-x-1.5">
                             <div class="flex items-center space-x-1">
-                                <button onclick="navigateTimetableMonth(-1)" class="w-6 h-6 flex items-center justify-center rounded-lg border border-slate-200 text-xs"><i class="fa-solid fa-chevron-left"></i></button>
+                                <button onclick="navigateTimetableMonth(-1)" class="w-6 h-6 flex items-center justify-center rounded-lg border border-slate-200 text-xs text-slate-600 hover:bg-slate-50"><i class="fa-solid fa-chevron-left"></i></button>
                                 <span class="text-xs font-bold text-indigo-600 px-2 py-0.5 bg-indigo-50 rounded-lg">${appState.timetableYear}년 ${appState.timetableMonth}월</span>
-                                <button onclick="navigateTimetableMonth(1)" class="w-6 h-6 flex items-center justify-center rounded-lg border border-slate-200 text-xs"><i class="fa-solid fa-chevron-right"></i></button>
+                                ${canGoNextTimetableMonth
+                                    ? `<button onclick="navigateTimetableMonth(1)" class="w-6 h-6 flex items-center justify-center rounded-lg border border-slate-200 text-xs text-slate-600 hover:bg-slate-50"><i class="fa-solid fa-chevron-right"></i></button>`
+                                    : `<button disabled class="w-6 h-6 flex items-center justify-center rounded-lg border border-slate-100 text-xs text-slate-300 cursor-not-allowed"><i class="fa-solid fa-chevron-right"></i></button>`
+                                }
                             </div>
 
                             ${!isTimetableEditing ? `
+                                <button onclick="loadPrevMonthTimetable()" class="px-2.5 py-1 bg-slate-600 hover:bg-slate-700 text-white text-xs font-semibold rounded-xl shadow-2xs transition">
+                                    <i class="fa-solid fa-copy mr-1"></i>불러오기
+                                </button>
                                 <button onclick="startTimetableEdit()" class="px-3 py-1 ${exists ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-emerald-600 hover:bg-emerald-700'} text-white text-xs font-semibold rounded-xl shadow-2xs transition">
                                     <i class="fa-solid ${exists ? 'fa-pen-to-square' : 'fa-plus'} mr-1"></i> ${exists ? '수정' : '등록'}
                                 </button>
                             ` : `
+                                <button onclick="loadPrevMonthTimetable()" class="px-2.5 py-1 bg-slate-600 hover:bg-slate-700 text-white text-xs font-semibold rounded-xl shadow-2xs transition">
+                                    <i class="fa-solid fa-copy mr-1"></i>불러오기
+                                </button>
                                 <button onclick="saveTimetableEdit()" class="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-2xs transition">
                                     <i class="fa-solid fa-floppy-disk mr-1"></i> 저장
                                 </button>
@@ -1353,7 +1400,7 @@
                         ${!isTimetableEditing ? renderCompactTimetableHTML(timetable) : renderEditableTimetableHTML(timetable)}
                     </div>
 
-                    <!-- 시간변경 요청 (버튼 이름 우측 배치, 사유 하단 줄 분리) -->
+                    <!-- 시간변경 요청 -->
                     <div class="bg-amber-50/80 border border-amber-200 rounded-2xl p-3.5 space-y-2">
                         <div class="flex items-center justify-between">
                             <h3 class="font-bold text-xs text-amber-900 flex items-center gap-1.5">
@@ -1447,6 +1494,25 @@
             `;
         }
 
+        function loadPrevMonthTimetable() {
+            let prevY = appState.timetableYear;
+            let prevM = appState.timetableMonth - 1;
+            if (prevM < 1) { prevM = 12; prevY -= 1; }
+            const prevKey = `${prevY}-${String(prevM).padStart(2, '0')}`;
+            const curKey = `${appState.timetableYear}-${String(appState.timetableMonth).padStart(2, '0')}`;
+
+            const prevData = appState.monthlyTimetables && appState.monthlyTimetables[prevKey];
+            if (!prevData) {
+                showModal('불러오기 실패', `${prevY}년 ${prevM}월의 등록된 시간표가 없습니다.`);
+                return;
+            }
+
+            appState.monthlyTimetables[curKey] = JSON.parse(JSON.stringify(prevData));
+            saveState();
+            render();
+            showModal('불러오기 완료', `${prevY}년 ${prevM}월 시간표를 ${appState.timetableYear}년 ${appState.timetableMonth}월로 불러왔습니다.`, 'fa-solid fa-circle-check');
+        }
+
         function markAllEnrolledPaid(monthKey) {
             if (!appState.nextMonthEnrollment) appState.nextMonthEnrollment = {};
             if (!appState.nextMonthEnrollment[monthKey]) appState.nextMonthEnrollment[monthKey] = {};
@@ -1472,6 +1538,7 @@
             render();
         }
 
+        // 완성된 3열 시간표 표 사이즈/레이아웃 그대로 유지하며 이름만 선택하도록 수정 모드 구성
         function renderEditableTimetableHTML(timetable) {
             const approvedMembers = appState.users.filter(u => u.role !== 'admin' && u.status === 'approved');
             const assignedMembers = approvedMembers
@@ -1481,34 +1548,58 @@
                 .filter(u => !isMemberCurrentlyAssigned(u.name))
                 .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
 
+            const slots = timetable.slots;
             return `
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                    ${timetable.slots.map((slot, sIdx) => `
-                        <div class="border rounded-xl p-2.5 bg-slate-50 space-y-1.5">
-                            <div class="font-bold text-xs text-slate-800 text-center pb-1 border-b">${slot.time}</div>
-                            ${slot.rows.map((row, rIdx) => `
-                                <div class="flex items-center gap-2 text-xs">
-                                    <span class="font-mono text-slate-500 w-10">${row.range}</span>
-                                    <select id="edit-slot-${sIdx}-${rIdx}" class="flex-1 px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-indigo-600">
-                                        <option value="" ${!row.member ? 'selected' : ''}>빈자리</option>
-                                        <optgroup label="기존 수강회원">
-                                            ${assignedMembers.map(u => `<option value="${u.name}" ${row.member === u.name ? 'selected' : ''}>${u.name}</option>`).join('')}
-                                        </optgroup>
-                                        ${unassignedMembers.length > 0 ? `
-                                            <optgroup label="미수강 회원">
-                                                ${unassignedMembers.map(u => `<option value="${u.name}" ${row.member === u.name ? 'selected' : ''}>${u.name}</option>`).join('')}
-                                            </optgroup>
-                                        ` : ''}
-                                    </select>
-                                </div>
+                <div class="w-full border border-indigo-300 rounded-xl overflow-hidden shadow-2xs bg-white text-[11px]">
+                    <table class="w-full border-collapse text-center">
+                        <thead>
+                            <tr class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
+                                <th class="py-1.5 px-1 border-r border-slate-200 w-1/3 bg-sky-50 text-sky-900">1시</th>
+                                <th class="py-1.5 px-1 border-r border-slate-200 w-1/3 bg-pink-50 text-pink-900">2시</th>
+                                <th class="py-1.5 px-1 w-1/3 bg-indigo-50 text-indigo-900">3시</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-200">
+                            ${[0, 1, 2, 3].map(rowIdx => `
+                                <tr>
+                                    ${slots.map((slot, sIdx) => {
+                                        const r = slot.rows[rowIdx];
+                                        return `
+                                            <td class="py-1 px-1 ${sIdx < 2 ? 'border-r border-slate-200' : ''} bg-indigo-50/20">
+                                                <div class="flex items-center justify-between gap-1 px-0.5">
+                                                    <span class="font-mono text-[10px] opacity-70 flex-shrink-0">${r.range}</span>
+                                                    <select id="edit-slot-${sIdx}-${rowIdx}" class="min-w-0 flex-1 bg-transparent font-semibold text-right text-slate-800 text-[11px] focus:outline-none focus:bg-white rounded cursor-pointer">
+                                                        <option value="" ${!r.member ? 'selected' : ''}>빈자리</option>
+                                                        <optgroup label="기존 수강회원">
+                                                            ${assignedMembers.map(u => `<option value="${u.name}" ${r.member === u.name ? 'selected' : ''}>${u.name}</option>`).join('')}
+                                                        </optgroup>
+                                                        ${unassignedMembers.length > 0 ? `
+                                                            <optgroup label="미수강 회원">
+                                                                ${unassignedMembers.map(u => `<option value="${u.name}" ${r.member === u.name ? 'selected' : ''}>${u.name}</option>`).join('')}
+                                                            </optgroup>
+                                                        ` : ''}
+                                                    </select>
+                                                </div>
+                                            </td>
+                                        `;
+                                    }).join('')}
+                                </tr>
                             `).join('')}
-                        </div>
-                    `).join('')}
+                        </tbody>
+                    </table>
                 </div>
             `;
         }
 
         function navigateTimetableMonth(dir) {
+            if (dir > 0) {
+                const now = getCurrentBaseDate();
+                const nextMonthDate = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+                if (appState.timetableYear > nextMonthDate.getFullYear() ||
+                    (appState.timetableYear === nextMonthDate.getFullYear() && appState.timetableMonth >= (nextMonthDate.getMonth() + 1))) {
+                    return;
+                }
+            }
             appState.timetableMonth += dir;
             if (appState.timetableMonth > 12) { appState.timetableMonth = 1; appState.timetableYear += 1; }
             if (appState.timetableMonth < 1) { appState.timetableMonth = 12; appState.timetableYear -= 1; }
@@ -2656,6 +2747,7 @@
 
             appState.currentUser = found;
             hasShownUnpaidPopupForSession = false;
+            isNextMonthNoticeExpanded = false;
             resetDateStateToCurrent();
             saveState();
             render();
@@ -2723,6 +2815,7 @@
             appState.currentView = 'login';
             simulatedDateStr = null;
             hasShownUnpaidPopupForSession = false;
+            isNextMonthNoticeExpanded = false;
             saveState();
             render();
         }
@@ -2752,6 +2845,7 @@
             const current = appState.nextMonthEnrollment[nextMonthKey][userId] || 'unselected';
             if ((targetStatus === 'enroll' && (current === 'enroll' || current === 'paid')) || (targetStatus === 'drop' && current === 'drop')) {
                 delete appState.nextMonthEnrollment[nextMonthKey][userId];
+                isNextMonthNoticeExpanded = false;
                 saveState();
                 render();
                 showModal('선택 취소', `다음달(${nextMonthDate.getMonth() + 1}월) 수강 여부 선택이 취소되었습니다.`);
@@ -2767,6 +2861,9 @@
             if (!appState.nextMonthEnrollment) appState.nextMonthEnrollment = {};
             if (!appState.nextMonthEnrollment[nextMonthKey]) appState.nextMonthEnrollment[nextMonthKey] = {};
             appState.nextMonthEnrollment[nextMonthKey][userId] = status;
+            if (status === 'paid') {
+                isNextMonthNoticeExpanded = true; // 방금 누른 직후에는 펼쳐진 상태로 확인 가능, 다음 접속부터 최소화
+            }
             saveState();
             render();
             const labelMap = { enroll: '수강', drop: '미수강', paid: '입금완료' };
