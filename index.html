@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>김보형코치의 토요일 주말레슨</title>
+    <title>김보형 코치의 토요일 주말 레슨</title>
     <link rel="icon" type="image/png" href="./logo.png">
     <link rel="apple-touch-icon" href="./logo.png">
     <link rel="manifest" href="./manifest.json">
     <meta name="theme-color" content="#4f46e5">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
-    <meta name="apple-mobile-web-app-title" content="토요일 주말레슨">
+    <meta name="apple-mobile-web-app-title" content="토요일 주말 레슨">
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -92,7 +92,7 @@
 
         // === Web Push (VAPID) 설정 ===
         // 실제 배포 시 npx web-push generate-vapid-keys 로 발급받은 Public Key로 교체하세요.
-        const VAPID_PUBLIC_KEY = 'BBg2TnBuOltikiN1IMJ12665Ve0ECgkXXWUMAg6HvGG8FMVXbtcOr8noiSvusTlItHB_-hadbJNE0ONczn4pL80';
+        const VAPID_PUBLIC_KEY = 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U';
         const PUSH_API_URL = '/.netlify/functions/push';
         let pushSubscriptionState = {
             supported: false,
@@ -1096,7 +1096,7 @@
                         ${renderLogoImage("w-9 h-9")}
                         <div class="truncate">
                             <h1 class="font-bold text-slate-900 text-xs md:text-sm leading-tight truncate">김보형코치의 토요일 주말레슨</h1>
-                            <p class="text-[9px] text-slate-400 font-medium">Badminton Personal Lesson</p>
+                            <p class="text-[9px] text-slate-400 font-medium">Test Version</p>
                         </div>
                     </div>
                     ${appState.currentUser ? `
@@ -1553,16 +1553,16 @@
                             <div class="bg-rose-600 rounded-xl p-3.5 text-white shadow-sm text-center space-y-1.5">
                                 <span class="text-[10px] text-rose-100 font-semibold block leading-none">${formattedDate}</span>
                                 <p class="text-sm md:text-base font-extrabold leading-snug tracking-tight">
-                                    이번 주는 레슨이 없습니다!<br>일정에 착오 없으시길 바랍니다.
+                                    이번주는 레슨이 없습니다!<br>일정에 착오없으시길 바랍니다.
                                 </p>
                             </div>
                         ` : `
                             <div class="bg-gradient-to-r from-indigo-600 to-violet-600 rounded-xl p-3 text-white shadow-sm space-y-2">
                                 <div class="flex items-center justify-between">
                                     <div>
-                                        <span class="text-[10px] text-indigo-200 font-semibold block leading-none mb-0.5">참석 여부</span>
+                                        <span class="text-[10px] text-indigo-200 font-semibold block leading-none mb-0.5">금주 레슨 참석 여부 확인</span>
                                         <h2 class="text-xs md:text-sm font-bold flex items-center gap-1">
-                                            <i class="fa-solid fa-calendar-day text-[11px]"></i> 이번 주 레슨날짜 : ${formattedDate}
+                                            <i class="fa-solid fa-calendar-day text-[11px]"></i> 금주 레슨날짜 : ${formattedDate}
                                         </h2>
                                     </div>
                                 </div>
@@ -1590,7 +1590,7 @@
                             <div onclick="toggleNextMonthNoticeExpand()" class="bg-white rounded-xl px-3 py-2 shadow-2xs border border-emerald-200 flex items-center justify-between cursor-pointer hover:bg-emerald-50/40 transition">
                                 <div class="flex items-center gap-2">
                                     <i class="fa-solid fa-bullhorn text-emerald-600 text-xs"></i>
-                                    <span class="text-xs font-bold text-slate-800">다음 달 레슨안내 (${nextMonthDate.getMonth() + 1}월)</span>
+                                    <span class="text-xs font-bold text-slate-800">다음달 레슨안내 (${nextMonthDate.getMonth() + 1}월)</span>
                                     <span class="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-bold rounded-full">입금완료</span>
                                 </div>
                                 <i class="fa-solid fa-chevron-down text-slate-400 text-xs"></i>
@@ -1907,7 +1907,7 @@
                             <h3 class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                                 <i class="fa-solid fa-headset text-slate-500"></i> 문의하기
                             </h3>
-                            <p class="text-[11px] text-rose-500 font-semibold mt-0.5">개발자한테 문의/요청사항을 적어주세요.</p>
+                            <p class="text-[11px] text-rose-500 font-semibold mt-0.5">개발자한테 문의/요청사항을 적지마세요.</p>
                         </div>
 
                         <div class="flex items-center gap-1.5">
@@ -4292,10 +4292,20 @@
                         </button>
                     ` : ''}
                     ${isAdmin ? `
-                        <div class="pt-2 border-t border-slate-100 text-left space-y-1.5">
-                            <p class="text-[11px] font-bold text-indigo-700">관리자 전체 발송 (서버 연동 시)</p>
+                        <div class="pt-2 border-t border-slate-100 text-left space-y-2">
+                            <p class="text-[11px] font-bold text-indigo-700">관리자 알림 발송 (서버 연동 시)</p>
+                            <div class="flex items-center gap-3 text-[11px] font-semibold text-slate-700">
+                                <label class="inline-flex items-center gap-1 cursor-pointer">
+                                    <input type="radio" name="admin-push-target" value="all" checked class="text-indigo-600">
+                                    전체 회원
+                                </label>
+                                <label class="inline-flex items-center gap-1 cursor-pointer">
+                                    <input type="radio" name="admin-push-target" value="enrolled" class="text-indigo-600">
+                                    수강 중인 회원만
+                                </label>
+                            </div>
                             <input type="text" id="admin-push-msg" placeholder="예: 이번주 토요일 레슨 참석 여부 체크해주세요!" class="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs">
-                            <button onclick="sendAdminBroadcastPush()" class="w-full py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg text-xs">전체 회원 알림 발송</button>
+                            <button onclick="sendAdminBroadcastPush()" class="w-full py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg text-xs">알림 발송</button>
                         </div>
                     ` : ''}
                 </div>
@@ -4319,26 +4329,46 @@
         async function sendAdminBroadcastPush() {
             const msg = (document.getElementById('admin-push-msg')?.value || '').trim();
             if (!msg) return showModal('입력 필요', '발송할 알림 내용을 입력해주세요.');
+
+            const targetType = document.querySelector('input[name="admin-push-target"]:checked')?.value || 'all';
+            let targetUserIds = null;
+
+            if (targetType === 'enrolled') {
+                const enrolledMembers = appState.users.filter(u =>
+                    u.role !== 'admin' && u.role !== 'data' && u.status === 'approved' && isMemberCurrentlyAssigned(u.name)
+                );
+                targetUserIds = enrolledMembers.map(u => u.id);
+                if (targetUserIds.length === 0) {
+                    return showModal('대상 없음', '현재 시간표에 배정된 수강 회원이 없습니다.');
+                }
+            }
+
             try {
+                const payload = {
+                    action: 'broadcast',
+                    title: '김보형코치 토요일 주말레슨',
+                    body: msg,
+                    url: './'
+                };
+                if (Array.isArray(targetUserIds)) {
+                    payload.targetUserIds = targetUserIds;
+                }
+
                 const res = await fetch(PUSH_API_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        action: 'broadcast',
-                        title: '김보형코치 토요일 주말레슨',
-                        body: msg,
-                        url: './'
-                    })
+                    body: JSON.stringify(payload)
                 });
                 closeModal();
                 if (res.ok) {
-                    showModal('발송 요청 완료', '등록된 구독 기기로 웹푸시 알림 발송을 요청했습니다.', 'fa-solid fa-circle-check');
+                    const label = targetType === 'enrolled' ? `수강 중인 회원(${targetUserIds.length}명 대상)` : '전체 회원';
+                    showModal('발송 요청 완료', `[${label}] 구독 기기로 웹푸시 알림 발송을 요청했습니다.`, 'fa-solid fa-circle-check');
                 } else {
-                    showModal('서버 미연결 안내', 'Netlify Functions(push.js) 및 VAPID 환경변수가 설정되면 실제 전체 발송이 동작합니다.');
+                    showModal('서버 미연결 안내', 'Netlify Functions(push.js) 및 VAPID 환경변수가 설정되면 실제 발송이 동작합니다.');
                 }
             } catch (e) {
                 closeModal();
-                showModal('서버 미연결 안내', 'Netlify Functions(push.js) 및 VAPID 환경변수가 설정되면 실제 전체 발송이 동작합니다.');
+                showModal('서버 미연결 안내', 'Netlify Functions(push.js) 및 VAPID 환경변수가 설정되면 실제 발송이 동작합니다.');
             }
         }
 
