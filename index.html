@@ -6,7 +6,10 @@
     <title>김보형코치의 토요일 주말레슨</title>
     <link rel="icon" type="image/png" href="./logo.png">
     <link rel="apple-touch-icon" href="./logo.png">
+    <link rel="manifest" href="./manifest.json">
+    <meta name="theme-color" content="#4f46e5">
     <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="토요일 주말레슨">
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -86,6 +89,18 @@
     <script>
         const STORAGE_KEY = 'lesson_app_state_v9';
         const NETLIFY_API_URL = '/api';
+
+        // === Web Push (VAPID) 설정 ===
+        // 실제 배포 시 npx web-push generate-vapid-keys 로 발급받은 Public Key로 교체하세요.
+        const VAPID_PUBLIC_KEY = 'BBg2TnBuOltikiN1IMJ12665Ve0ECgkXXWUMAg6HvGG8FMVXbtcOr8noiSvusTlItHB_-hadbJNE0ONczn4pL80';
+        const PUSH_API_URL = '/.netlify/functions/push';
+        let pushSubscriptionState = {
+            supported: false,
+            permission: 'default',
+            subscribed: false,
+            isIOS: false,
+            isStandalone: false
+        };
 
         const HOLIDAYS_DB = {
             '2026-01-01': '신정', '2026-02-16': '설날 연휴', '2026-02-17': '설날', '2026-02-18': '설날 연휴',
@@ -1086,6 +1101,10 @@
                     </div>
                     ${appState.currentUser ? `
                         <div class="flex items-center space-x-1.5 flex-shrink-0">
+                            <button onclick="openPushSettingsModal()" title="푸시 알림 설정" class="relative w-7 h-7 rounded-full flex items-center justify-center ${pushSubscriptionState.subscribed ? 'bg-indigo-100 text-indigo-600' : 'bg-slate-100 text-slate-500'} hover:bg-indigo-200 transition">
+                                <i class="fa-solid ${pushSubscriptionState.subscribed ? 'fa-bell' : 'fa-bell-slash'} text-[11px]"></i>
+                                ${pushSubscriptionState.subscribed ? '<span class="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-emerald-500 ring-1 ring-white"></span>' : ''}
+                            </button>
                             <span ${isTestUserM010 ? 'onclick="openTestDateModal()" title="클릭하여 테스트 기준 날짜 변경"' : ''} class="text-[11px] font-semibold px-2 py-0.5 ${isTestUserM010 ? 'bg-amber-100 text-amber-900 cursor-pointer ring-1 ring-amber-300' : 'bg-slate-100 text-slate-700'} rounded-full flex items-center gap-1">
                                 <i class="fa-solid fa-user text-indigo-600 text-[9px]"></i> ${appState.currentUser.role === 'member' ? formatLeaderBannerName(appState.currentUser) : appState.currentUser.name}
                                 ${simulatedDateStr && isTestUserM010 ? `<span class="text-[9px] font-mono text-rose-600">(${simulatedDateStr.slice(5)})</span>` : ''}
@@ -1156,7 +1175,7 @@
             html += `
                 <footer class="bg-white border-t border-slate-100 px-3.5 md:px-5 py-2.5 flex flex-col items-center justify-center text-center">
                     <p class="text-[10px] font-normal text-slate-500 leading-tight">Built by Jinha</p>
-                    <p class="text-[9px] text-slate-400 font-medium leading-tight mt-0.5">Last updated: 2026.12.23 | v.0.1.5</p>
+                    <p class="text-[9px] text-slate-400 font-medium leading-tight mt-0.5">Last updated: 2026.12.24 | v.0.2.1</p>
                 </footer>
             `;
 
@@ -1534,16 +1553,16 @@
                             <div class="bg-rose-600 rounded-xl p-3.5 text-white shadow-sm text-center space-y-1.5">
                                 <span class="text-[10px] text-rose-100 font-semibold block leading-none">${formattedDate}</span>
                                 <p class="text-sm md:text-base font-extrabold leading-snug tracking-tight">
-                                    이번주는 레슨이 없습니다!<br>일정에 착오없으시길 바랍니다.
+                                    이번 주는 레슨이 없습니다!<br>일정에 착오 없으시길 바랍니다.
                                 </p>
                             </div>
                         ` : `
                             <div class="bg-gradient-to-r from-indigo-600 to-violet-600 rounded-xl p-3 text-white shadow-sm space-y-2">
                                 <div class="flex items-center justify-between">
                                     <div>
-                                        <span class="text-[10px] text-indigo-200 font-semibold block leading-none mb-0.5">금주 레슨 참석 여부 확인</span>
+                                        <span class="text-[10px] text-indigo-200 font-semibold block leading-none mb-0.5">참석 여부</span>
                                         <h2 class="text-xs md:text-sm font-bold flex items-center gap-1">
-                                            <i class="fa-solid fa-calendar-day text-[11px]"></i> 금주 레슨날짜 : ${formattedDate}
+                                            <i class="fa-solid fa-calendar-day text-[11px]"></i> 이번 주 레슨날짜 : ${formattedDate}
                                         </h2>
                                     </div>
                                 </div>
@@ -1571,7 +1590,7 @@
                             <div onclick="toggleNextMonthNoticeExpand()" class="bg-white rounded-xl px-3 py-2 shadow-2xs border border-emerald-200 flex items-center justify-between cursor-pointer hover:bg-emerald-50/40 transition">
                                 <div class="flex items-center gap-2">
                                     <i class="fa-solid fa-bullhorn text-emerald-600 text-xs"></i>
-                                    <span class="text-xs font-bold text-slate-800">다음달 레슨안내 (${nextMonthDate.getMonth() + 1}월)</span>
+                                    <span class="text-xs font-bold text-slate-800">다음 달 레슨안내 (${nextMonthDate.getMonth() + 1}월)</span>
                                     <span class="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-bold rounded-full">입금완료</span>
                                 </div>
                                 <i class="fa-solid fa-chevron-down text-slate-400 text-xs"></i>
@@ -1636,7 +1655,7 @@
 
                         <div class="space-y-1.5">
                             <h3 class="text-xs font-bold text-slate-800 flex items-center gap-1">
-                                <i class="fa-solid fa-table text-indigo-600"></i> 인원배정 시간표 (${appState.viewMonth}월)
+                                <i class="fa-solid fa-table text-indigo-600"></i> 인원배정 시간표
                             </h3>
                             ${isFallback ? `
                                 <div class="px-2 py-1 bg-amber-50 border border-amber-200 rounded-lg text-[10px] text-amber-800">
@@ -1648,7 +1667,7 @@
 
                         <div class="space-y-1.5 pt-2 border-t border-slate-100">
                             <h3 class="text-xs font-bold text-slate-800 flex items-center gap-1">
-                                <i class="fa-solid fa-calendar text-indigo-600"></i> 레슨일정 안내 (${appState.viewMonth}월)
+                                <i class="fa-solid fa-calendar text-indigo-600"></i> 레슨일정 안내
                             </h3>
                             ${(!monthData || !monthData.isRegistered) ? `
                                 <div class="py-4 text-center bg-slate-50 rounded-lg border border-dashed border-slate-200">
@@ -1888,7 +1907,7 @@
                             <h3 class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                                 <i class="fa-solid fa-headset text-slate-500"></i> 문의하기
                             </h3>
-                            <p class="text-[11px] text-rose-500 font-semibold mt-0.5">개발자한테 문의/요청사항을 적지마세요.</p>
+                            <p class="text-[11px] text-rose-500 font-semibold mt-0.5">개발자한테 문의/요청사항을 적어주세요.</p>
                         </div>
 
                         <div class="flex items-center gap-1.5">
@@ -4114,9 +4133,219 @@
             }
         }, { passive: true });
 
+        // === Web Push 유틸리티 및 구독 로직 (Android / iOS PWA 대응) ===
+        function urlBase64ToUint8Array(base64String) {
+            const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+            const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+            const rawData = window.atob(base64);
+            const outputArray = new Uint8Array(rawData.length);
+            for (let i = 0; i < rawData.length; ++i) {
+                outputArray[i] = rawData.charCodeAt(i);
+            }
+            return outputArray;
+        }
+
+        async function initWebPush() {
+            const ua = window.navigator.userAgent || '';
+            const isIOS = /iPhone|iPad|iPod/i.test(ua);
+            const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+            const supported = ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window);
+
+            pushSubscriptionState.isIOS = isIOS;
+            pushSubscriptionState.isStandalone = isStandalone;
+            pushSubscriptionState.supported = supported;
+            pushSubscriptionState.permission = ('Notification' in window) ? Notification.permission : 'denied';
+
+            if (!supported) {
+                render();
+                return;
+            }
+
+            try {
+                const reg = await navigator.serviceWorker.register('./sw.js');
+                const sub = await reg.pushManager.getSubscription();
+                pushSubscriptionState.subscribed = Boolean(sub);
+            } catch (err) {
+                console.warn('ServiceWorker 등록 실패:', err);
+            }
+            render();
+        }
+
+        async function subscribeWebPush() {
+            if (!pushSubscriptionState.supported) {
+                if (pushSubscriptionState.isIOS && !pushSubscriptionState.isStandalone) {
+                    showModal(
+                        'iOS 알림 설정 안내',
+                        '아이폰/아이패드에서는 Safari 하단의 [공유 버튼] → [홈 화면에 추가]로 앱을 설치한 뒤, 홈 화면 아이콘으로 실행해야 웹푸시 알림을 받을 수 있습니다.',
+                        'fa-brands fa-apple'
+                    );
+                } else {
+                    showModal('지원 불가', '현재 브라우저에서는 웹푸시 알림을 지원하지 않습니다.', 'fa-solid fa-bell-slash');
+                }
+                return;
+            }
+
+            try {
+                const permission = await Notification.requestPermission();
+                pushSubscriptionState.permission = permission;
+                if (permission !== 'granted') {
+                    showModal('권한 거부됨', '알림 권한이 허용되지 않았습니다. 기기 설정에서 알림을 허용해주세요.', 'fa-solid fa-triangle-exclamation');
+                    render();
+                    return;
+                }
+
+                const reg = await navigator.serviceWorker.ready;
+                const subscription = await reg.pushManager.subscribe({
+                    userVisibleOnly: true,
+                    applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+                });
+
+                pushSubscriptionState.subscribed = true;
+
+                // 로컬 상태 및 서버(Netlify Function)에 구독 정보 저장
+                if (!appState.pushSubscriptions) appState.pushSubscriptions = {};
+                const userId = appState.currentUser ? appState.currentUser.id : 'GUEST';
+                appState.pushSubscriptions[userId] = subscription.toJSON();
+                saveState();
+
+                try {
+                    await fetch(PUSH_API_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            action: 'subscribe',
+                            userId: userId,
+                            userName: appState.currentUser ? appState.currentUser.name : '게스트',
+                            subscription: subscription.toJSON()
+                        })
+                    });
+                } catch (e) {}
+
+                closeModal();
+                render();
+                showModal('알림 설정 완료', '이제 레슨 출석/입금 안내 및 시간 변경 알림을 푸시로 받을 수 있습니다.', 'fa-solid fa-bell');
+            } catch (err) {
+                console.error(err);
+                showModal('구독 오류', '웹푸시 구독 중 오류가 발생했습니다.\n' + (err.message || err), 'fa-solid fa-circle-exclamation');
+            }
+        }
+
+        async function unsubscribeWebPush() {
+            try {
+                const reg = await navigator.serviceWorker.ready;
+                const sub = await reg.pushManager.getSubscription();
+                if (sub) {
+                    await sub.unsubscribe();
+                }
+                pushSubscriptionState.subscribed = false;
+                if (appState.currentUser && appState.pushSubscriptions) {
+                    delete appState.pushSubscriptions[appState.currentUser.id];
+                    saveState();
+                }
+                closeModal();
+                render();
+                showModal('알림 해제', '웹푸시 알림 수신이 해제되었습니다.', 'fa-solid fa-bell-slash');
+            } catch (err) {
+                showModal('해제 오류', err.message || '오류가 발생했습니다.');
+            }
+        }
+
+        function sendLocalTestNotification() {
+            if (!('serviceWorker' in navigator) || Notification.permission !== 'granted') {
+                showModal('권한 필요', '먼저 알림 허용(구독)을 진행해주세요.');
+                return;
+            }
+            navigator.serviceWorker.ready.then(reg => {
+                reg.showNotification('김보형코치 주말레슨', {
+                    body: '웹푸시 테스트 알림입니다! 출석/입금/시간변경 안내가 이렇게 표시됩니다.',
+                    icon: './logo.png',
+                    badge: './logo.png',
+                    vibrate: [100, 50, 100],
+                    data: { url: './' }
+                });
+            });
+        }
+
+        function openPushSettingsModal() {
+            const isAdmin = appState.currentUser && appState.currentUser.role === 'admin';
+            const statusText = pushSubscriptionState.subscribed
+                ? '<span class="text-emerald-600 font-bold">알림 수신 중</span>'
+                : '<span class="text-slate-500 font-bold">미설정</span>';
+
+            const iosTip = (pushSubscriptionState.isIOS && !pushSubscriptionState.isStandalone)
+                ? `<div class="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-900 text-left space-y-1">
+                    <p class="font-bold"><i class="fa-brands fa-apple mr-1"></i>iOS(아이폰/아이패드) 필수 안내</p>
+                    <p>Safari 하단 <strong>공유 버튼 → 홈 화면에 추가</strong> 후 홈 화면의 앱 아이콘으로 실행해야 푸시 알림이 작동합니다. (iOS 16.4 이상)</p>
+                   </div>`
+                : '';
+
+            document.getElementById('modal-title').innerText = '웹푸시 알림 설정';
+            document.getElementById('modal-icon').innerHTML = `<i class="fa-solid ${pushSubscriptionState.subscribed ? 'fa-bell' : 'fa-bell-slash'}"></i>`;
+            document.getElementById('modal-message').innerHTML = `
+                <div class="space-y-3 text-xs">
+                    <p>현재 상태: ${statusText}</p>
+                    <p class="text-[11px] text-slate-500">금주 레슨 출석 확인, 다음달 레슨비 입금 안내, 시간 변경 요청 결과를 기기 알림으로 받아볼 수 있습니다.</p>
+                    ${iosTip}
+                    ${pushSubscriptionState.subscribed ? `
+                        <button onclick="sendLocalTestNotification()" class="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl transition text-xs">
+                            <i class="fa-solid fa-paper-plane mr-1"></i> 내 기기 테스트 알림 보내기
+                        </button>
+                    ` : ''}
+                    ${isAdmin ? `
+                        <div class="pt-2 border-t border-slate-100 text-left space-y-1.5">
+                            <p class="text-[11px] font-bold text-indigo-700">관리자 전체 발송 (서버 연동 시)</p>
+                            <input type="text" id="admin-push-msg" placeholder="예: 이번주 토요일 레슨 참석 여부 체크해주세요!" class="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs">
+                            <button onclick="sendAdminBroadcastPush()" class="w-full py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg text-xs">전체 회원 알림 발송</button>
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+
+            const actions = document.getElementById('modal-actions');
+            if (pushSubscriptionState.subscribed) {
+                actions.innerHTML = `
+                    <button onclick="closeModal()" class="flex-1 py-2.5 bg-slate-100 text-slate-700 font-medium rounded-xl text-xs">닫기</button>
+                    <button onclick="unsubscribeWebPush()" class="flex-1 py-2.5 bg-rose-500 text-white font-medium rounded-xl text-xs">알림 해제</button>
+                `;
+            } else {
+                actions.innerHTML = `
+                    <button onclick="closeModal()" class="flex-1 py-2.5 bg-slate-100 text-slate-700 font-medium rounded-xl text-xs">닫기</button>
+                    <button onclick="subscribeWebPush()" class="flex-1 py-2.5 bg-indigo-600 text-white font-medium rounded-xl text-xs">알림 허용하기</button>
+                `;
+            }
+            document.getElementById('custom-modal').classList.remove('hidden');
+        }
+
+        async function sendAdminBroadcastPush() {
+            const msg = (document.getElementById('admin-push-msg')?.value || '').trim();
+            if (!msg) return showModal('입력 필요', '발송할 알림 내용을 입력해주세요.');
+            try {
+                const res = await fetch(PUSH_API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'broadcast',
+                        title: '김보형코치 토요일 주말레슨',
+                        body: msg,
+                        url: './'
+                    })
+                });
+                closeModal();
+                if (res.ok) {
+                    showModal('발송 요청 완료', '등록된 구독 기기로 웹푸시 알림 발송을 요청했습니다.', 'fa-solid fa-circle-check');
+                } else {
+                    showModal('서버 미연결 안내', 'Netlify Functions(push.js) 및 VAPID 환경변수가 설정되면 실제 전체 발송이 동작합니다.');
+                }
+            } catch (e) {
+                closeModal();
+                showModal('서버 미연결 안내', 'Netlify Functions(push.js) 및 VAPID 환경변수가 설정되면 실제 전체 발송이 동작합니다.');
+            }
+        }
+
         window.onload = function() {
             resetDateStateToCurrent();
             syncFromNetlify();
+            initWebPush();
             render();
             if (appState.currentUser) {
                 checkAndAlertUnpaidThisMonth(appState.currentUser);

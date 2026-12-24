@@ -2,6 +2,16 @@
   "name": "lesson-schedule-app",
   "version": "1.0.0",
   "dependencies": {
-    "@netlify/blobs": "^8.1.0"
-  }
+    "@netlify/blobs": "^8.1.0",
+    "web-push": "^4.0.0"
+  },
+  "description": "",
+  "main": "sw.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs"
 }
