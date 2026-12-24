@@ -10,8 +10,8 @@ exports.handler = async (event) => {
         return { statusCode: 405, body: 'Method Not Allowed' };
     }
 
-    const publicKey = process.env.VAPID_PUBLIC_KEY;
-    const privateKey = process.env.VAPID_PRIVATE_KEY;
+    const publicKey = process.env.BBg2TnBuOltikiN1IMJ12665Ve0ECgkXXWUMAg6HvGG8FMVXbtcOr8noiSvusTlItHB_-hadbJNE0ONczn4pL80;
+    const privateKey = process.env.kBK6fxI4DEWmjkc-SEa2T1kFZywCnvKYN5drof1Yi2w;
 
     if (!publicKey || !privateKey) {
         return {
