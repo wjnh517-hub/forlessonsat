@@ -1,7 +1,5 @@
-// 필수 패키지 설치: npm install web-push @netlify/blobs
+// 필수 패키지: web-push, @netlify/blobs
 // Netlify 환경변수에 VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY 설정 필요
-const webpush = require('web-push');
-const { getStore } = require('@netlify/blobs');
 
 const STORE_NAME = 'push-subscriptions';
 const SUBS_KEY = 'all-subs';
@@ -33,9 +31,16 @@ exports.handler = async (event) => {
         };
     }
 
-    webpush.setVapidDetails('mailto:admin@example.com', publicKey, privateKey);
-
     try {
+        // ES Module 패키지(ERR_REQUIRE_ESM) 호환을 위해 dynamic import 사용
+        const webpushMod = await import('web-push');
+        const webpush = webpushMod.default || webpushMod;
+
+        const blobsMod = await import('@netlify/blobs');
+        const getStore = blobsMod.getStore || blobsMod.default?.getStore;
+
+        webpush.setVapidDetails('mailto:admin@example.com', publicKey, privateKey);
+
         const body = JSON.parse(event.body || '{}');
         const store = getStore(STORE_NAME);
 
