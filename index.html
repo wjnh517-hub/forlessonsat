@@ -4364,11 +4364,28 @@
                     const label = targetType === 'enrolled' ? `수강 중인 회원(${targetUserIds.length}명 대상)` : '전체 회원';
                     showModal('발송 요청 완료', `[${label}] 구독 기기로 웹푸시 알림 발송을 요청했습니다.`, 'fa-solid fa-circle-check');
                 } else {
-                    showModal('서버 미연결 안내', 'Netlify Functions(push.js) 및 VAPID 환경변수가 설정되면 실제 발송이 동작합니다.');
+         const res = await fetch(PUSH_API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                closeModal();
+                if (res.ok) {
+                    const data = await res.json().catch(() => ({}));
+                    const label = targetType === 'enrolled' ? `수강 중인 회원(${targetUserIds.length}명 대상)` : '전체 회원';
+                    showModal('발송 요청 완료', `[${label}] 구독 기기(${data.total ?? '?'}건)로 웹푸시 알림 발송을 요청했습니다.`, 'fa-solid fa-circle-check');
+                } else {
+                    const errText = await res.text();
+                    let errMsg = errText;
+                    try {
+                        const errJson = JSON.parse(errText);
+                        errMsg = errJson.error || errText;
+                    } catch (_) {}
+                    showModal('발송 오류 (' + res.status + ')', `서버 응답 오류:\n${errMsg}`, 'fa-solid fa-circle-exclamation');
                 }
             } catch (e) {
                 closeModal();
-                showModal('서버 미연결 안내', 'Netlify Functions(push.js) 및 VAPID 환경변수가 설정되면 실제 발송이 동작합니다.');
+                showModal('네트워크/호출 오류', `요청 중 오류가 발생했습니다:\n${e.message || e}`, 'fa-solid fa-circle-exclamation');
             }
         }
 
