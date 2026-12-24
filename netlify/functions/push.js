@@ -1,22 +1,35 @@
-// 필요 패키지: npm install web-push
+// 필수 패키지 설치: npm install web-push @netlify/blobs
 // Netlify 환경변수에 VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY 설정 필요
 const webpush = require('web-push');
+const { getStore } = require('@netlify/blobs');
 
-// 메모리 예시 (실운영 시 DB/Blobs/Supabase 등에 구독정보 저장 권장)
-const subscriptions = new Map();
+const STORE_NAME = 'push-subscriptions';
+const SUBS_KEY = 'all-subs';
 
 exports.handler = async (event) => {
-    if (event.httpMethod !== 'POST') {
-        return { statusCode: 405, body: 'Method Not Allowed' };
+    const headers = {
+        'Content-Type': 'application/json',
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Headers': 'Content-Type',
+        'Access-Control-Allow-Methods': 'POST, OPTIONS'
+    };
+
+    if (event.httpMethod === 'OPTIONS') {
+        return { statusCode: 204, headers, body: '' };
     }
 
-    const publicKey = process.env.BBg2TnBuOltikiN1IMJ12665Ve0ECgkXXWUMAg6HvGG8FMVXbtcOr8noiSvusTlItHB_-hadbJNE0ONczn4pL80;
-    const privateKey = process.env.kBK6fxI4DEWmjkc-SEa2T1kFZywCnvKYN5drof1Yi2w;
+    if (event.httpMethod !== 'POST') {
+        return { statusCode: 405, headers, body: JSON.stringify({ error: 'Method Not Allowed' }) };
+    }
+
+    const publicKey = process.env.VAPID_PUBLIC_KEY;
+    const privateKey = process.env.VAPID_PRIVATE_KEY;
 
     if (!publicKey || !privateKey) {
         return {
             statusCode: 500,
-            body: JSON.stringify({ error: 'VAPID keys are not configured.' })
+            headers,
+            body: JSON.stringify({ error: 'VAPID keys are not configured in Netlify environment variables.' })
         };
     }
 
@@ -24,15 +37,44 @@ exports.handler = async (event) => {
 
     try {
         const body = JSON.parse(event.body || '{}');
+        const store = getStore(STORE_NAME);
 
+        let subscriptions = await store.get(SUBS_KEY, { type: 'json' });
+        if (!subscriptions || typeof subscriptions !== 'object') {
+            subscriptions = {};
+        }
+
+        // 1. 기기 푸시 구독 정보 저장
         if (body.action === 'subscribe' && body.subscription) {
-            subscriptions.set(body.userId || body.subscription.endpoint, body.subscription);
+            const key = body.userId || body.subscription.endpoint;
+            subscriptions[key] = body.subscription;
+
+            await store.setJSON(SUBS_KEY, subscriptions);
+
             return {
                 statusCode: 200,
-                body: JSON.stringify({ ok: true, count: subscriptions.size })
+                headers,
+                body: JSON.stringify({
+                    ok: true,
+                    count: Object.keys(subscriptions).length
+                })
             };
         }
 
+        // 2. 구독 해제
+        if (body.action === 'unsubscribe' && body.userId) {
+            if (subscriptions[body.userId]) {
+                delete subscriptions[body.userId];
+                await store.setJSON(SUBS_KEY, subscriptions);
+            }
+            return {
+                statusCode: 200,
+                headers,
+                body: JSON.stringify({ ok: true })
+            };
+        }
+
+        // 3. 웹푸시 발송 (targetUserIds 배열이 있으면 해당 회원만, 없으면 전체 발송)
         if (body.action === 'broadcast') {
             const payload = JSON.stringify({
                 title: body.title || '김보형코치 토요일 주말레슨',
@@ -40,24 +82,49 @@ exports.handler = async (event) => {
                 url: body.url || './'
             });
 
+            const allEntries = Object.entries(subscriptions);
+            const targetSet = Array.isArray(body.targetUserIds) ? new Set(body.targetUserIds) : null;
+            const entries = targetSet
+                ? allEntries.filter(([key]) => targetSet.has(key))
+                : allEntries;
+
             const results = [];
-            for (const [key, sub] of subscriptions.entries()) {
+            let hasRemovedExpired = false;
+
+            for (const [key, sub] of entries) {
                 try {
                     await webpush.sendNotification(sub, payload);
                     results.push({ key, ok: true });
                 } catch (err) {
+                    if (err.statusCode === 410 || err.statusCode === 404) {
+                        delete subscriptions[key];
+                        hasRemovedExpired = true;
+                    }
                     results.push({ key, ok: false, error: err.message });
                 }
             }
 
+            if (hasRemovedExpired) {
+                await store.setJSON(SUBS_KEY, subscriptions);
+            }
+
             return {
                 statusCode: 200,
-                body: JSON.stringify({ ok: true, results })
+                headers,
+                body: JSON.stringify({
+                    ok: true,
+                    total: entries.length,
+                    results
+                })
             };
         }
 
-        return { statusCode: 400, body: JSON.stringify({ error: 'Invalid action' }) };
+        return { statusCode: 400, headers, body: JSON.stringify({ error: 'Invalid action' }) };
     } catch (err) {
-        return { statusCode: 500, body: JSON.stringify({ error: err.message }) };
+        return {
+            statusCode: 500,
+            headers,
+            body: JSON.stringify({ error: err.message })
+        };
     }
 };
