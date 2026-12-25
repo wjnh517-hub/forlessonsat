@@ -216,7 +216,7 @@
 
                 const dataUrl = canvas.toDataURL('image/png');
                 const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-                lastCapturedBlob = blob;
+                lastCapturedDataUrl = DataUrl;
                 lastCapturedFileName = fileName;
 
                 const isMobile = /iPad|iPhone|iPod|Android/i.test(navigator.userAgent);
