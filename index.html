@@ -4364,18 +4364,7 @@
                     const label = targetType === 'enrolled' ? `수강 중인 회원(${targetUserIds.length}명 대상)` : '전체 회원';
                     showModal('발송 요청 완료', `[${label}] 구독 기기로 웹푸시 알림 발송을 요청했습니다.`, 'fa-solid fa-circle-check');
                 } else {
-         const res = await fetch(PUSH_API_URL, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
-                closeModal();
-                if (res.ok) {
-                    const data = await res.json().catch(() => ({}));
-                    const label = targetType === 'enrolled' ? `수강 중인 회원(${targetUserIds.length}명 대상)` : '전체 회원';
-                    showModal('발송 요청 완료', `[${label}] 구독 기기(${data.total ?? '?'}건)로 웹푸시 알림 발송을 요청했습니다.`, 'fa-solid fa-circle-check');
-                } else {
-                    const errText = await res.text();
+               const errText = await res.text();
                     let errMsg = errText;
                     try {
                         const errJson = JSON.parse(errText);
