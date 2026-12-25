@@ -180,19 +180,23 @@
         }
 
         // --- 이미지 저장 공용 함수 (시간표 / 일정 캡처 - iOS/Android/PC 대응) ---
-        let lastCapturedBlob = null;
+        let lastCapturedDataUrl = '';
         let lastCapturedFileName = 'image.png';
 
         async function shareLastCapturedImage() {
-            if (!lastCapturedBlob || !navigator.canShare) return;
-            const file = new File([lastCapturedBlob], lastCapturedFileName, { type: 'image/png' });
-            if (navigator.canShare({ files: [file] })) {
-                try {
+            if (!lastCapturedDataUrl) return;
+            try {
+                const res = await fetch(lastCapturedDataUrl);
+                const blob = await res.blob();
+                const file = new File([blob], lastCapturedFileName, { type: 'image/png' });
+                if (navigator.canShare && navigator.canShare({ files: [file] })) {
                     await navigator.share({ files: [file], title: lastCapturedFileName });
-                } catch (shareErr) {
-                    if (shareErr && shareErr.name !== 'AbortError') {
-                        showModal('공유 안내', '이미지를 길게 눌러 [사진에 저장]을 선택해 주세요.');
-                    }
+                } else {
+                    alert('위 이미지를 손가락으로 길게 눌러 [사진에 저장]을 선택해 주세요.');
+                }
+            } catch (shareErr) {
+                if (shareErr && shareErr.name !== 'AbortError') {
+                    alert('위 이미지를 손가락으로 길게 눌러 [사진에 저장]을 선택해 주세요.');
                 }
             }
         }
