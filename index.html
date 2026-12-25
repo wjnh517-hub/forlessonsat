@@ -91,7 +91,7 @@
         const NETLIFY_API_URL = '/api';
         const PUSH_API_URL = '/.netlify/functions/push';
         // 기존에 사용하시던 VAPID_PUBLIC_KEY가 있다면 아래 값을 꼭 교체해 주세요!
-        const VAPID_PUBLIC_KEY = '여기에_발급받은_Public_Key_붙여넣기';
+        const VAPID_PUBLIC_KEY = 'BBg2TnBuOltikiN1IMJ12665Ve0ECgkXXWUMAg6HvGG8FMVXbtcOr8noiSvusTlItHB_-hadbJNE0ONczn4pL80';
 
         const HOLIDAYS_DB = {
             '2026-01-01': '신정', '2026-02-16': '설날 연휴', '2026-02-17': '설날', '2026-02-18': '설날 연휴',
@@ -111,7 +111,78 @@
         let dataAdminTab = 'members';
         let dataTimetableYM = null;
         let expandedEnrollMonths = {};
+        let expandedAttMonths = {};
         let tempInquiryPhotos = [];
+        let attendanceHistoryShowAll = false;
+
+        // 연락처 하이픈 포맷 (표시용) 및 숫자만 추출 (저장용)
+        function cleanPhone(phone) {
+            return String(phone || '').replace(/[^0-9]/g, '');
+        }
+        function formatPhone(phone) {
+            const p = cleanPhone(phone);
+            if (p.length === 11) return `${p.slice(0, 3)}-${p.slice(3, 7)}-${p.slice(7)}`;
+            if (p.length === 10) {
+                if (p.startsWith('02')) return `${p.slice(0, 2)}-${p.slice(2, 6)}-${p.slice(6)}`;
+                return `${p.slice(0, 3)}-${p.slice(3, 6)}-${p.slice(6)}`;
+            }
+            if (p.length === 9 && p.startsWith('02')) return `${p.slice(0, 2)}-${p.slice(2, 5)}-${p.slice(5)}`;
+            return String(phone || '');
+        }
+
+        function generateNextMemberId() {
+            const allPools = [
+                ...(appState.users || []),
+                ...(appState.dormantUsers || []),
+                ...(appState.deletedUsers || [])
+            ];
+            const maxNum = allPools.reduce((max, u) => {
+                if (u && u.id && /^M\d+$/.test(u.id)) {
+                    const num = parseInt(u.id.substring(1), 10);
+                    return num > max ? num : max;
+                }
+                return max;
+            }, 0);
+            return 'M' + String(maxNum + 1).padStart(3, '0');
+        }
+
+        function clearInputField(id) {
+            const el = document.getElementById(id);
+            if (el) { el.value = ''; el.focus(); }
+        }
+
+        function togglePasswordVisibility(inputId, btnId) {
+            const input = document.getElementById(inputId);
+            const btn = document.getElementById(btnId);
+            if (!input || !btn) return;
+            if (input.type === 'password') {
+                input.type = 'text';
+                btn.innerHTML = '<i class="fa-solid fa-eye-slash text-xs"></i>';
+            } else {
+                input.type = 'password';
+                btn.innerHTML = '<i class="fa-solid fa-eye text-xs"></i>';
+            }
+        }
+
+        function getThisSaturdayStr() {
+            const d = getCurrentBaseDate();
+            const day = d.getDay();
+            const diff = 6 - day;
+            d.setDate(d.getDate() + diff);
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+
+        function generateDefaultFeeNotice(year, month, datesObj = {}) {
+            const sats = [];
+            const totalDays = new Date(year, month, 0).getDate();
+            for (let d = 1; d <= totalDays; d++) {
+                if (new Date(year, month - 1, d).getDay() === 6) {
+                    const ds = `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                    if (datesObj[ds] !== 'off' && !HOLIDAYS_DB[ds]) sats.push(`${month}/${d}`);
+                }
+            }
+            return `${month}월 레슨 일정: ${sats.join(', ')}\n총 ${sats.length}회 진행됩니다.\n레슨비 입금 후 [입금완료] 버튼을 눌러주세요.`;
+        }
 
         function getCurrentBaseDate() {
             if (simulatedDateStr) {
@@ -141,42 +212,42 @@
                 <div class="${sizeClass} rounded-xl overflow-hidden flex-shrink-0 bg-white border border-slate-100 flex items-center justify-center">
                     <img src="./logo.png" alt="김보형코치의 토요일 주말레슨" class="w-full h-full object-contain"
                          onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
-                    <svg style="display:none;" class="w-full h-full" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <ellipse cx="58" cy="38" rx="26" ry="28" transform="rotate(-20 58 38)" stroke="#FF7A59" stroke-width="6.5" fill="#FFF6F4"/>
-                        <path d="M44 60 L 22 84" stroke="#FF7A59" stroke-width="8" stroke-linecap="round"/>
-                        <circle cx="18" cy="40" r="6" fill="#22C55E"/>
-                    </svg>
+                    <i class="fa-solid fa-table-tennis-paddle-ball text-indigo-600 text-lg hidden"></i>
                 </div>
             `;
         }
 
-        function getThisSaturdayStr() {
-            const now = getCurrentBaseDate();
-            const dayOfWeek = now.getDay();
-            const distanceToSaturday = (6 - dayOfWeek + 7) % 7;
-            const saturday = new Date(now);
-            saturday.setDate(now.getDate() + distanceToSaturday);
-            const year = saturday.getFullYear();
-            const month = String(saturday.getMonth() + 1).padStart(2, '0');
-            const date = String(saturday.getDate()).padStart(2, '0');
-            return `${year}-${month}-${date}`;
+        function openLessonNoticeModal() {
+            const noticeText = `<레슨시간>
+매주 토요일(월4회) PM1시-PM4시
+레슨자 정원: 12명
+
+레슨은 1명당 15분 레슨/2명씩 30분 레슨으로 진행됩니다.
+
+레슨은 타임별로 진행됩니다.
+1:1 개인레슨 00~15/15~30/30~45/45~00
+2:1 그룹레슨 00~30/30~00
+
+예)김보형 1:1개인레슨 1:00-1:15분 신청 
+      김보형,홍길동 2:1그룹레슨 1:00-1:30분 신청
+
+일정과 시간 잘 확인해주시고, 타임별로 정해져있기 때문에 시간에 못맞춰오시는 상황이 생겨도 다른시간대에 레슨을 해드리기 어려우니, 꼭 맞춰 오시길 부탁드립니다!!
+
+레슨시간 이외에 1시부터4시까지는 2코트 자유게임 가능
+
+**레슨시작 전 레슨일정 확인 후 선입금**
+(개인적인 사정으로 인한 보강 및 환불 불가 하오니,일정을 잘 확인 후 레슨 신청 바랍니다.
+단, 코치의 개인적인 사정으로 인해 레슨이 휴강 될 경우에는 보강 및 환불이 될 수 있습니다.)`;
+            document.getElementById('modal-title').innerText = '레슨 공지사항';
+            document.getElementById('modal-icon').innerHTML = `<i class="fa-solid fa-bullhorn"></i>`;
+            document.getElementById('modal-message').innerHTML = `<div class="text-left text-xs text-slate-700 whitespace-pre-line bg-slate-50 p-3.5 rounded-xl border border-slate-200 leading-relaxed max-h-[60vh] overflow-y-auto">${noticeText}</div>`;
+            document.getElementById('modal-actions').innerHTML = `<button onclick="closeModal()" class="w-full py-2.5 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 transition text-xs">닫기</button>`;
+            document.getElementById('custom-modal').classList.remove('hidden');
         }
 
-        function generateDefaultFeeNotice(year, month, datesMap = {}) {
-            const classCount = Object.values(datesMap).filter(v => v === 'class').length;
-            const totalFee = (classCount * 25000).toLocaleString('ko-KR');
-            const prevMonthLastDate = new Date(year, month - 1, 0);
-            const prevMonthNum = prevMonthLastDate.getMonth() + 1;
-            const prevLastDay = prevMonthLastDate.getDate();
-            return `${month}월 레슨비(총 ${classCount}회) : ${totalFee}원\n※ ${prevMonthNum}월 ${prevLastDay}일 전까지 입금 부탁드립니다.`;
-        }
-
-        function clearInputField(inputId) {
-            const el = document.getElementById(inputId);
-            if (el) {
-                el.value = '';
-                el.focus();
-            }
+        function getCoachPhone() {
+            const admin = (appState.users || []).find(u => u.role === 'admin');
+            return admin ? cleanPhone(admin.phone) : '1234';
         }
 
         // --- 이미지 저장 공용 함수 (시간표 / 일정 캡처 - iOS/Android/PC 대응) ---
@@ -215,26 +286,40 @@
                 });
 
                 const dataUrl = canvas.toDataURL('image/png');
-                const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-                lastCapturedDataUrl = DataUrl;
-                lastCapturedFileName = fileName;
 
+                // 1) 아이폰/모바일: 공유 시트([이미지 저장]) 우선 시도
+                const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+                if (blob && navigator.canShare) {
+                    const file = new File([blob], fileName, { type: 'image/png' });
+                    if (navigator.canShare({ files: [file] })) {
+                        try {
+                            await navigator.share({
+                                files: [file],
+                                title: fileName
+                            });
+                            return;
+                        } catch (shareErr) {
+                            // 사용자가 공유 창을 닫은 경우 조용히 종료
+                            if (shareErr && shareErr.name === 'AbortError') return;
+                        }
+                    }
+                }
+
+                // 2) 아이폰(공유 미지원 환경) 대비: 이미지 미리보기 모달(길게 눌러 저장)
                 const isMobile = /iPad|iPhone|iPod|Android/i.test(navigator.userAgent);
                 if (isMobile) {
-                    const canUseShare = Boolean(blob && navigator.canShare && navigator.canShare({ files: [new File([blob], fileName, { type: 'image/png' })] }));
                     showModal(
                         '이미지 저장 안내',
-                        `<div class="space-y-2.5 text-center">
-                            <p class="text-[11px] text-slate-600">아래 <strong>[사진에 저장 / 공유]</strong> 버튼을 누르거나,<br>이미지를 <strong>길게 눌러 [사진에 저장]</strong>을 선택해 주세요.</p>
+                        `<div class="space-y-2 text-center">
+                            <p class="text-[11px] text-slate-600">아래 이미지를 <strong>길게 눌러 [사진에 저장]</strong>을 선택해 주세요.</p>
                             <img src="${dataUrl}" alt="${fileName}" class="w-full rounded-xl border border-slate-200 shadow-sm">
-                            ${canUseShare ? `<button onclick="shareLastCapturedImage()" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-sm transition"><i class="fa-solid fa-share-from-square mr-1.5"></i>사진에 저장 / 공유</button>` : ''}
                         </div>`,
                         'fa-solid fa-image'
                     );
                     return;
                 }
 
-                // PC 브라우저: 즉시 다운로드
+                // 3) PC 브라우저: 즉시 다운로드
                 const link = document.createElement('a');
                 link.download = fileName;
                 link.href = dataUrl;
@@ -245,6 +330,7 @@
                 showModal('저장 실패', '이미지 변환 중 오류가 발생했습니다.\n' + (err.message || err));
             }
         }
+
         // --- 웹푸시(Web Push) 유틸 및 모달 ---
         function urlBase64ToUint8Array(base64String) {
             const padding = '='.repeat((4 - base64String.length % 4) % 4);
@@ -367,7 +453,7 @@
         async function openAdminPushModal() {
             let autoCfg = {
                 enabled: true,
-                title: '레슨 출석 확인',
+                title: '금주 레슨 출석 확인',
                 body: '오늘 토요일 레슨 참석 여부를 앱에서 체크해 주세요!',
                 hour: 11
             };
@@ -426,12 +512,12 @@
                         </select>
                         <input id="push-title-input" type="text" value="김보형코치 토요일 주말레슨" readonly class="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-slate-50 text-slate-600 font-semibold cursor-default">
                         <textarea id="push-body-input" rows="2" class="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg">다음 달 레슨 일정이 등록되었습니다. 확인 후 수강여부 체크 부탁드립니다.</textarea>
-                        <button onclick="sendAdminBroadcastPush()" class="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl">발송</button>
+                        <button onclick="sendAdminBroadcastPush()" class="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl">선택 대상 + 관리자에게 발송</button>
                     </div>
 
                     <div class="space-y-1.5 pt-2 border-t border-slate-200">
                         <div class="flex items-center justify-between gap-2">
-                            <span class="font-bold text-slate-800">자동 알림</span>
+                            <span class="font-bold text-slate-800">매주 토요일 자동 출석 알림</span>
                             <label class="inline-flex items-center gap-1 cursor-pointer">
                                 <input type="checkbox" id="auto-push-enabled" ${autoCfg.enabled ? 'checked' : ''}> 사용
                             </label>
@@ -516,7 +602,6 @@
                     u.role === 'member' && u.status === 'approved' && isMemberCurrentlyAssigned(u.name)
                 );
                 targetUserIds = enrolledMembers.map(u => u.id);
-                // 관리자 동시 발송 보장
                 if (!targetUserIds.includes('M001')) targetUserIds.push('M001');
             } else if (targetType === 'individual') {
                 const checkedIds = Array.from(document.querySelectorAll('input[name="push_individual_user"]:checked')).map(el => el.value);
@@ -524,7 +609,6 @@
                     return showModal('대상 선택 필요', '알림을 발송할 개별 회원을 최소 1명 이상 선택해 주세요.');
                 }
                 targetUserIds = checkedIds;
-                // 관리자 동시 발송 보장
                 if (!targetUserIds.includes('M001')) targetUserIds.push('M001');
             }
 
@@ -577,6 +661,7 @@
             rejectedUsers: [],
             blockedPhones: [],
             dormantUsers: [],
+            deletedUsers: [],
             devRequests: [],
             monthlyTimetables: {
                 [defaultYMKey]: {
@@ -663,6 +748,7 @@
             if (!s.rejectedUsers) s.rejectedUsers = [];
             if (!s.blockedPhones) s.blockedPhones = [];
             if (!s.dormantUsers) s.dormantUsers = [];
+            if (!s.deletedUsers) s.deletedUsers = [];
             if (!s.devRequests) s.devRequests = [];
             if (!s.attendanceRecords) s.attendanceRecords = {};
             if (!s.changeRequests) s.changeRequests = [];
@@ -749,10 +835,10 @@
         }
 
         function getLeaderPhonePlaceholder(user) {
-            if (!user || !user.parentMemberId) return '01012345678';
+            if (!user || !user.parentMemberId) return '010-1234-5678';
             const leader = getUserById(user.parentMemberId);
-            if (!leader) return '01012345678';
-            return `${leader.phone || '번호없음'} (${leader.name})`;
+            if (!leader) return '010-1234-5678';
+            return `${formatPhone(leader.phone) || '번호없음'} (${leader.name})`;
         }
 
         function getMemberLastRegisteredYearMonth(memberIdOrName) {
@@ -794,6 +880,200 @@
             return tt.status || 'published';
         }
 
+        // --- 관리자 본인 정보 상세/수정 팝업 ---
+        function openAdminProfileModal() {
+            const admin = appState.users.find(u => u.role === 'admin') || appState.currentUser;
+            if (!admin) return;
+            document.getElementById('modal-title').innerText = '관리자 상세 정보';
+            document.getElementById('modal-icon').innerHTML = `<i class="fa-solid fa-user-shield"></i>`;
+            document.getElementById('modal-message').innerHTML = `
+                <div class="text-left space-y-2.5 text-xs">
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-0.5">ID (수정 불가)</label>
+                        <input type="text" value="${admin.id}" readonly class="w-full px-2.5 py-1.5 bg-slate-100 border border-slate-200 rounded-lg font-mono font-bold text-slate-500 cursor-default">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-0.5">이름</label>
+                        <input id="admin-prof-name" type="text" value="${admin.name || ''}" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-semibold focus:outline-none focus:border-indigo-600">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-0.5">연락처 (숫자만 저장)</label>
+                        <input id="admin-prof-phone" type="text" value="${formatPhone(admin.phone)}" placeholder="010-1234-5678" inputmode="numeric" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-mono focus:outline-none focus:border-indigo-600">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-0.5">비밀번호</label>
+                        <input id="admin-prof-pw" type="text" value="${admin.password || ''}" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-mono focus:outline-none focus:border-indigo-600">
+                    </div>
+                </div>
+            `;
+            document.getElementById('modal-actions').innerHTML = `
+                <button onclick="closeModal()" class="flex-1 py-2 bg-slate-100 text-slate-700 font-medium rounded-xl text-xs">닫기</button>
+                <button onclick="saveAdminProfile()" class="flex-1 py-2 bg-indigo-600 text-white font-medium rounded-xl text-xs">저장</button>
+            `;
+            document.getElementById('custom-modal').classList.remove('hidden');
+        }
+
+        function saveAdminProfile() {
+            const admin = appState.users.find(u => u.role === 'admin');
+            if (!admin) return;
+            const name = (document.getElementById('admin-prof-name')?.value || '').trim();
+            const phone = cleanPhone(document.getElementById('admin-prof-phone')?.value || '');
+            const pw = (document.getElementById('admin-prof-pw')?.value || '').trim();
+            if (!name) return showModal('입력 필요', '관리자 이름을 입력해 주세요.');
+            if (phone) admin.phone = phone;
+            admin.name = name;
+            if (pw) admin.password = pw;
+            if (appState.currentUser && appState.currentUser.id === admin.id) {
+                appState.currentUser = { ...admin };
+            }
+            saveState();
+            closeModal();
+            render();
+            showModal('저장 완료', '관리자 정보가 수정되었습니다.', 'fa-solid fa-circle-check');
+        }
+
+        // --- 관리자 회원검색 팝업 ---
+        function openMemberSearchModal() {
+            document.getElementById('modal-title').innerText = '회원 검색';
+            document.getElementById('modal-icon').innerHTML = `<i class="fa-solid fa-magnifying-glass"></i>`;
+            document.getElementById('modal-message').innerHTML = `
+                <div class="text-left space-y-2.5 text-xs">
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">이름 / 연락처</label>
+                        <div class="flex gap-1.5">
+                            <input id="member-search-query" type="text" placeholder="이름 또는 연락처 입력" onkeypress="if(event.key==='Enter') runMemberSearch()" class="flex-1 min-w-0 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-600">
+                            <button onclick="runMemberSearch()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg flex-shrink-0">조회</button>
+                        </div>
+                    </div>
+                    <div id="member-search-results" class="max-h-60 overflow-y-auto border border-slate-200 rounded-xl bg-white">
+                        <p class="text-center text-slate-400 py-6 text-[11px]">이름 또는 연락처를 입력 후 [조회]를 눌러주세요.</p>
+                    </div>
+                </div>
+            `;
+            document.getElementById('modal-actions').innerHTML = `
+                <button onclick="closeModal()" class="w-full py-2 bg-slate-100 text-slate-700 font-medium rounded-xl text-xs">닫기</button>
+            `;
+            document.getElementById('custom-modal').classList.remove('hidden');
+        }
+
+        function runMemberSearch() {
+            const rawQ = (document.getElementById('member-search-query')?.value || '').trim();
+            const qLower = rawQ.toLowerCase();
+            const qDigits = cleanPhone(rawQ);
+            const resultBox = document.getElementById('member-search-results');
+            if (!resultBox) return;
+
+            const matches = [];
+            const matchText = (name, phone) => {
+                if (!rawQ) return true;
+                const nMatch = String(name || '').toLowerCase().includes(qLower);
+                const pDigits = cleanPhone(phone);
+                const pMatch = qDigits && pDigits.includes(qDigits);
+                return nMatch || pMatch;
+            };
+
+            // 1. 일반 회원 (수강회원 / 미수강회원)
+            (appState.users || []).filter(u => u.role === 'member').forEach(u => {
+                if (matchText(u.name, u.phone)) {
+                    const st = isMemberCurrentlyAssigned(u.name) ? '수강회원' : '미수강회원';
+                    matches.push({ name: u.name, phone: u.phone, status: st, badge: st === '수강회원' ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-100 text-slate-600' });
+                }
+            });
+            // 2. 휴면회원
+            (appState.dormantUsers || []).forEach(u => {
+                if (matchText(u.name, u.phone)) {
+                    matches.push({ name: u.name, phone: u.phone, status: '휴면회원', badge: 'bg-amber-100 text-amber-800' });
+                }
+            });
+            // 3. 가입거부
+            (appState.rejectedUsers || []).forEach(u => {
+                if (matchText(u.name, u.phone)) {
+                    matches.push({ name: u.name, phone: u.phone, status: '가입거부', badge: 'bg-rose-100 text-rose-700' });
+                }
+            });
+            // 4. 가입불가
+            (appState.blockedPhones || []).forEach(u => {
+                if (matchText(u.name, u.phone)) {
+                    matches.push({ name: u.name || '-', phone: u.phone, status: '가입불가', badge: 'bg-rose-600 text-white' });
+                }
+            });
+            // 5. 문의
+            (appState.inquiries || []).forEach(u => {
+                if (matchText(u.name, u.phone)) {
+                    matches.push({ name: u.name || '문의자', phone: u.phone, status: '문의', badge: 'bg-sky-100 text-sky-800' });
+                }
+            });
+            // 6. 회원삭제
+            (appState.deletedUsers || []).forEach(u => {
+                if (matchText(u.name, u.phone)) {
+                    matches.push({ name: u.name, phone: u.phone, status: '회원삭제', badge: 'bg-slate-800 text-white' });
+                }
+            });
+
+            if (matches.length === 0) {
+                resultBox.innerHTML = `<p class="text-center text-slate-400 py-6 text-[11px]">일치하는 검색 결과가 없습니다.</p>`;
+                return;
+            }
+
+            resultBox.innerHTML = `
+                <table class="w-full text-left border-collapse text-[11px]">
+                    <thead>
+                        <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold whitespace-nowrap-cell">
+                            <th class="p-2">이름</th>
+                            <th class="p-2">연락처</th>
+                            <th class="p-2 text-center">상태</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        ${matches.map(m => `
+                            <tr>
+                                <td class="p-2 font-bold text-slate-800 whitespace-nowrap-cell">${m.name}</td>
+                                <td class="p-2 font-mono text-slate-600 whitespace-nowrap-cell">${formatPhone(m.phone) || '-'}</td>
+                                <td class="p-2 text-center whitespace-nowrap-cell"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${m.badge}">${m.status}</span></td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `;
+        }
+
+        // --- 데이터관리자 삭제회원 조회 팝업 ---
+        function openDeletedMembersModal() {
+            const list = appState.deletedUsers || [];
+            document.getElementById('modal-title').innerText = `삭제회원 내역 (${list.length}명)`;
+            document.getElementById('modal-icon').innerHTML = `<i class="fa-solid fa-trash-can-arrow-up"></i>`;
+            document.getElementById('modal-message').innerHTML = list.length === 0
+                ? `<p class="text-xs text-slate-400 py-4">삭제된 회원이 없습니다.</p>`
+                : `<div class="overflow-x-auto max-h-72 border border-slate-200 rounded-xl">
+                    <table class="w-full text-left border-collapse text-[11px]">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 whitespace-nowrap-cell">
+                                <th class="p-2">ID</th>
+                                <th class="p-2">이름</th>
+                                <th class="p-2">연락처</th>
+                                <th class="p-2">등록일</th>
+                                <th class="p-2">삭제일</th>
+                                <th class="p-2">마지막수강</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            ${list.map(u => `
+                                <tr>
+                                    <td class="p-2 font-mono font-bold text-slate-600 whitespace-nowrap-cell">${u.id || '-'}</td>
+                                    <td class="p-2 font-bold text-slate-800 whitespace-nowrap-cell">${u.name || '-'}</td>
+                                    <td class="p-2 font-mono text-slate-600 whitespace-nowrap-cell">${formatPhone(u.phone) || '-'}</td>
+                                    <td class="p-2 font-mono text-slate-500 whitespace-nowrap-cell">${u.joinDate || '-'}</td>
+                                    <td class="p-2 font-mono text-rose-600 whitespace-nowrap-cell">${u.deletedDate || '-'}</td>
+                                    <td class="p-2 text-indigo-700 whitespace-nowrap-cell">${u.lastEnrolled || '미등록'}</td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>`;
+            document.getElementById('modal-actions').innerHTML = `<button onclick="closeModal()" class="w-full py-2 bg-slate-100 text-slate-700 font-medium rounded-xl text-xs">닫기</button>`;
+            document.getElementById('custom-modal').classList.remove('hidden');
+        }
+
         function openAddLinkedMemberModal(leaderId) {
             const leader = getUserById(leaderId);
             if (!leader) return;
@@ -831,7 +1111,7 @@
                         <div class="flex gap-2">
                             <select id="existing-linked-id" class="flex-1 min-w-0 px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white">
                                 <option value="">회원 선택</option>
-                                ${candidates.map(c => `<option value="${c.id}">${c.name} (${c.id}${c.phone ? ' / ' + c.phone : ''})</option>`).join('')}
+                                ${candidates.map(c => `<option value="${c.id}">${c.name} (${c.id}${c.phone ? ' / ' + formatPhone(c.phone) : ''})</option>`).join('')}
                             </select>
                             <button onclick="submitExistingLinkedMember('${leader.id}')" class="px-3 py-1.5 bg-slate-700 text-white rounded-lg text-xs font-semibold flex-shrink-0">기존회원</button>
                         </div>
@@ -845,14 +1125,7 @@
             const leader = getUserById(leaderId);
             const name = (document.getElementById('new-linked-name')?.value || '').trim();
             if (!leader || !name) return showModal('입력 필요', '추가할 위임 회원의 이름을 입력해주세요.');
-            const maxNum = appState.users.reduce((max, u) => {
-                if (u.id && u.id.startsWith('M')) {
-                    const num = parseInt(u.id.substring(1), 10);
-                    return num > max ? num : max;
-                }
-                return max;
-            }, 0);
-            const newId = 'M' + String(maxNum + 1).padStart(3, '0');
+            const newId = generateNextMemberId();
             appState.users.push({
                 id: newId, phone: '', name, password: '', role: 'member', status: 'approved',
                 joinDate: getCurrentBaseDateStr(), memo: '연동회원(위임)', photos: [], preRegistered: true,
@@ -893,13 +1166,24 @@
 
         function setDataAdminTab(tab) { dataAdminTab = tab; render(); }
         function toggleEnrollMonthAccordion(mk) { expandedEnrollMonths[mk] = !expandedEnrollMonths[mk]; render(); }
+        function toggleAttMonthAccordion(mk) { expandedAttMonths[mk] = !expandedAttMonths[mk]; render(); }
         function saveAllDataAdminChanges() {
             saveState();
             showModal('전체 저장 완료', '데이터관리자 변경사항이 모두 저장되었습니다.', 'fa-solid fa-circle-check');
         }
+
         function renderDataAdminView() {
             const members = appState.users.filter(u => u.role === 'member');
+            const deletedCount = (appState.deletedUsers || []).length;
             const attDates = Object.keys(appState.attendanceRecords || {}).sort().reverse();
+            const attByMonth = {};
+            attDates.forEach(d => {
+                const mk = d.substring(0, 7);
+                if (!attByMonth[mk]) attByMonth[mk] = [];
+                attByMonth[mk].push(d);
+            });
+            const attMonthKeys = Object.keys(attByMonth).sort().reverse();
+
             const enrollMonths = Object.keys(appState.nextMonthEnrollment || {}).sort().reverse();
             const changeReqs = appState.changeRequests || [];
             if (!dataTimetableYM) dataTimetableYM = defaultYMKey;
@@ -929,13 +1213,18 @@
 
                     ${dataAdminTab === 'members' ? `
                         <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
-                            <div class="p-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-1.5 text-xs">
-                                <span class="font-bold text-slate-700 mr-1"><i class="fa-solid fa-user-plus text-indigo-600 mr-1"></i>회원 직접 추가</span>
-                                <input id="data-add-mem-name" type="text" placeholder="이름" class="w-20 px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs">
-                                <input id="data-add-mem-phone" type="text" placeholder="전화번호(숫자)" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'')" class="w-28 px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
-                                <input id="data-add-mem-pw" type="text" placeholder="비밀번호(기본 1234)" class="w-28 px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
-                                <input id="data-add-mem-date" type="date" value="${getCurrentBaseDateStr()}" class="px-2 py-1 bg-white border border-slate-200 rounded-lg text-[11px] font-mono">
-                                <button onclick="addRegularMemberByDataAdmin()" class="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold">추가</button>
+                            <div class="p-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="font-bold text-slate-700 mr-1"><i class="fa-solid fa-user-plus text-indigo-600 mr-1"></i>회원 직접 추가</span>
+                                    <input id="data-add-mem-name" type="text" placeholder="이름" class="w-20 px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs">
+                                    <input id="data-add-mem-phone" type="text" placeholder="전화번호(숫자)" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'')" class="w-28 px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
+                                    <input id="data-add-mem-pw" type="text" placeholder="비밀번호(기본 1234)" class="w-28 px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
+                                    <input id="data-add-mem-date" type="date" value="${getCurrentBaseDateStr()}" class="px-2 py-1 bg-white border border-slate-200 rounded-lg text-[11px] font-mono">
+                                    <button onclick="addRegularMemberByDataAdmin()" class="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold">추가</button>
+                                </div>
+                                <button onclick="openDeletedMembersModal()" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-[11px] font-semibold flex items-center gap-1">
+                                    <i class="fa-solid fa-trash-can-arrow-up"></i> 삭제회원 (${deletedCount})
+                                </button>
                             </div>
                             <div class="overflow-x-auto">
                                 <table class="w-full text-left border-collapse text-xs">
@@ -947,7 +1236,6 @@
                                             <th class="p-2">가입일</th>
                                             <th class="p-2">비번</th>
                                             <th class="p-2">연동관계</th>
-                                            <th class="p-2">상태</th>
                                             <th class="p-2 text-center">삭제</th>
                                         </tr>
                                     </thead>
@@ -956,17 +1244,11 @@
                                             <tr>
                                                 <td class="p-2 font-mono font-bold text-indigo-600">${u.id || '-'}</td>
                                                 <td class="p-2"><input value="${u.name || ''}" onchange="updateMemberFieldByDataAdmin('${u.id}', 'name', this.value)" class="w-20 px-1.5 py-0.5 border border-slate-200 rounded text-xs"></td>
-                                                <td class="p-2"><input value="${u.phone || ''}" onchange="updateMemberFieldByDataAdmin('${u.id}', 'phone', this.value)" class="w-28 px-1.5 py-0.5 border border-slate-200 rounded text-xs font-mono"></td>
+                                                <td class="p-2"><input value="${formatPhone(u.phone)}" onchange="updateMemberFieldByDataAdmin('${u.id}', 'phone', this.value)" class="w-28 px-1.5 py-0.5 border border-slate-200 rounded text-xs font-mono"></td>
                                                 <td class="p-2"><input type="date" value="${u.joinDate || ''}" onchange="updateMemberFieldByDataAdmin('${u.id}', 'joinDate', this.value)" class="px-1 py-0.5 border border-slate-200 rounded text-[11px] font-mono"></td>
                                                 <td class="p-2"><input value="${u.password || ''}" onchange="updateMemberFieldByDataAdmin('${u.id}', 'password', this.value)" class="w-16 px-1.5 py-0.5 border border-slate-200 rounded text-xs font-mono"></td>
                                                 <td class="p-2 text-[10px] text-slate-600 whitespace-nowrap-cell">
                                                     ${u.parentMemberId ? `위임 ← ${resolveMemberDisplayName(u.parentMemberId)}` : (Array.isArray(u.linkedMemberIds) && u.linkedMemberIds.length > 0 ? `대표 → ${u.linkedMemberIds.map(id => resolveMemberDisplayName(id)).join(', ')}` : '-')}
-                                                </td>
-                                                <td class="p-2">
-                                                    <select onchange="updateMemberFieldByDataAdmin('${u.id}', 'status', this.value)" class="px-1.5 py-0.5 border border-slate-200 rounded text-[11px] bg-white">
-                                                        <option value="approved" ${u.status === 'approved' ? 'selected' : ''}>승인</option>
-                                                        <option value="pending" ${u.status === 'pending' ? 'selected' : ''}>대기</option>
-                                                    </select>
                                                 </td>
                                                 <td class="p-2 text-center">
                                                     <button onclick="deleteMemberByDataAdmin('${u.id || ''}', '${u.phone || ''}')" class="px-2 py-0.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded text-[10px] font-bold border border-rose-200">삭제</button>
@@ -985,32 +1267,49 @@
                                 <input type="date" id="data-add-att-date" value="${getThisSaturdayStr()}" class="px-2.5 py-1 border border-slate-200 rounded-lg text-xs">
                                 <button onclick="addAttendanceDateByDataAdmin()" class="px-3 py-1 bg-indigo-600 text-white rounded-lg text-xs font-semibold">날짜 추가</button>
                             </div>
-                            ${attDates.length === 0 ? `<p class="text-xs text-slate-400 text-center py-4">기록된 출석 날짜가 없습니다.</p>` : attDates.map(d => {
-                                const ym = d.substring(0, 7);
-                                const monthEnrolledMembers = members.filter(u => isMemberAssignedInMonth(u.name, ym) && isMemberJoinedByDate(u, d));
+                            <p class="text-[10px] text-slate-400">월을 클릭하면 해당 월의 출석 날짜 목록이 펼쳐집니다.</p>
+                            ${attMonthKeys.length === 0 ? `<p class="text-xs text-slate-400 text-center py-4">기록된 출석 날짜가 없습니다.</p>` : attMonthKeys.map(mk => {
+                                const isExpanded = Boolean(expandedAttMonths[mk]);
+                                const monthDates = attByMonth[mk];
                                 return `
-                                    <div class="border border-slate-200 rounded-xl p-2.5 space-y-1.5">
-                                        <div class="flex items-center justify-between">
-                                            <span class="font-mono font-bold text-xs text-slate-800">${d} <span class="text-[10px] font-sans font-normal text-slate-400">(${ym} 수강회원 ${monthEnrolledMembers.length}명)</span></span>
-                                            <button onclick="deleteAttendanceDateByDataAdmin('${d}')" class="text-[10px] text-rose-500 hover:underline">날짜 삭제</button>
-                                        </div>
-                                        ${monthEnrolledMembers.length === 0 ? `<p class="text-[11px] text-slate-400 py-1">${ym} 시간표에 등록된 수강회원이 없습니다.</p>` : `
-                                            <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                                                ${monthEnrolledMembers.map(u => {
-                                                    const val = (appState.attendanceRecords[d] && (appState.attendanceRecords[d][u.id] || appState.attendanceRecords[d][u.phone])) || 'unselected';
+                                    <div class="border border-slate-200 rounded-xl overflow-hidden">
+                                        <button onclick="toggleAttMonthAccordion('${mk}')" class="w-full px-3 py-2 bg-slate-50 hover:bg-slate-100 flex items-center justify-between text-xs font-bold text-slate-800">
+                                            <span class="font-mono">${mk} <span class="text-[10px] font-sans font-normal text-slate-500 ml-1">(${monthDates.length}일)</span></span>
+                                            <i class="fa-solid ${isExpanded ? 'fa-chevron-up' : 'fa-chevron-down'} text-slate-400"></i>
+                                        </button>
+                                        ${isExpanded ? `
+                                            <div class="p-2.5 border-t border-slate-200 space-y-2">
+                                                ${monthDates.map(d => {
+                                                    const ym = d.substring(0, 7);
+                                                    const monthEnrolledMembers = members.filter(u => isMemberAssignedInMonth(u.name, ym) && isMemberJoinedByDate(u, d));
                                                     return `
-                                                        <div class="flex items-center justify-between gap-1 bg-slate-50 px-2 py-1 rounded-lg border border-slate-100 text-[11px]">
-                                                            <span class="font-semibold truncate">${u.name}</span>
-                                                            <select onchange="updateAttendanceByDataAdmin('${d}', '${u.id}', this.value)" class="bg-white border border-slate-200 rounded px-1 py-0.5 text-[10px]">
-                                                                <option value="unselected" ${val === 'unselected' ? 'selected' : ''}>미응답</option>
-                                                                <option value="attending" ${val === 'attending' ? 'selected' : ''}>참석</option>
-                                                                <option value="absent" ${val === 'absent' ? 'selected' : ''}>불참</option>
-                                                            </select>
+                                                        <div class="border border-slate-100 bg-slate-50/50 rounded-xl p-2 space-y-1.5">
+                                                            <div class="flex items-center justify-between">
+                                                                <span class="font-mono font-bold text-xs text-slate-800">${d} <span class="text-[10px] font-sans font-normal text-slate-400">(${monthEnrolledMembers.length}명)</span></span>
+                                                                <button onclick="deleteAttendanceDateByDataAdmin('${d}')" class="text-[10px] text-rose-500 hover:underline">날짜 삭제</button>
+                                                            </div>
+                                                            ${monthEnrolledMembers.length === 0 ? `<p class="text-[11px] text-slate-400 py-1">${ym} 시간표에 등록된 수강회원이 없습니다.</p>` : `
+                                                                <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                                                                    ${monthEnrolledMembers.map(u => {
+                                                                        const val = (appState.attendanceRecords[d] && (appState.attendanceRecords[d][u.id] || appState.attendanceRecords[d][u.phone])) || 'unselected';
+                                                                        return `
+                                                                            <div class="flex items-center justify-between gap-1 bg-white px-2 py-1 rounded-lg border border-slate-200 text-[11px]">
+                                                                                <span class="font-semibold truncate">${u.name}</span>
+                                                                                <select onchange="updateAttendanceByDataAdmin('${d}', '${u.id}', this.value)" class="bg-white border border-slate-200 rounded px-1 py-0.5 text-[10px]">
+                                                                                    <option value="unselected" ${val === 'unselected' ? 'selected' : ''}>미응답</option>
+                                                                                    <option value="attending" ${val === 'attending' ? 'selected' : ''}>참석</option>
+                                                                                    <option value="absent" ${val === 'absent' ? 'selected' : ''}>불참</option>
+                                                                                </select>
+                                                                            </div>
+                                                                        `;
+                                                                    }).join('')}
+                                                                </div>
+                                                            `}
                                                         </div>
                                                     `;
                                                 }).join('')}
                                             </div>
-                                        `}
+                                        ` : ''}
                                     </div>
                                 `;
                             }).join('')}
@@ -1145,28 +1444,21 @@
         function updateMemberFieldByDataAdmin(id, field, val) {
             const u = getUserById(id);
             if (!u) return;
-            u[field] = val.trim();
+            u[field] = field === 'phone' ? cleanPhone(val) : val.trim();
             saveState();
         }
         function addRegularMemberByDataAdmin() {
             const name = (document.getElementById('data-add-mem-name')?.value || '').trim();
-            const phone = (document.getElementById('data-add-mem-phone')?.value || '').trim();
+            const phone = cleanPhone(document.getElementById('data-add-mem-phone')?.value || '');
             const password = (document.getElementById('data-add-mem-pw')?.value || '').trim() || '1234';
             const joinDate = (document.getElementById('data-add-mem-date')?.value || '').trim() || getCurrentBaseDateStr();
 
             if (!name) return showModal('입력 필요', '추가할 회원의 이름을 입력해 주세요.');
-            if (phone && appState.users.some(u => u.phone === phone)) {
+            if (phone && appState.users.some(u => cleanPhone(u.phone) === phone)) {
                 return showModal('중복 안내', '이미 등록된 핸드폰 번호입니다.');
             }
 
-            const maxNum = appState.users.reduce((max, u) => {
-                if (u.id && u.id.startsWith('M')) {
-                    const num = parseInt(u.id.substring(1), 10);
-                    return num > max ? num : max;
-                }
-                return max;
-            }, 0);
-            const newId = 'M' + String(maxNum + 1).padStart(3, '0');
+            const newId = generateNextMemberId();
 
             appState.users.push({
                 id: newId,
@@ -1188,7 +1480,13 @@
         function deleteMemberByDataAdmin(id, phone) {
             const target = appState.users.find(u => (id && u.id === id) || (phone && u.phone === phone));
             if (!target) return;
-            showModal('계정 삭제 확인', `[${target.name}] 계정을 영구 삭제하시겠습니까?`, 'fa-solid fa-trash', () => {
+            showModal('계정 삭제 확인', `[${target.name}] 계정을 삭제 처리하시겠습니까?\n(데이터관리자 삭제회원 목록에 기록이 남습니다.)`, 'fa-solid fa-trash', () => {
+                if (!appState.deletedUsers) appState.deletedUsers = [];
+                appState.deletedUsers.unshift({
+                    ...target,
+                    deletedDate: getCurrentBaseDateStr(),
+                    lastEnrolled: getMemberLastRegisteredYearMonth(target.id || target.name)
+                });
                 appState.users = appState.users.filter(u => u !== target);
                 if (target.id) {
                     appState.users.forEach(u => {
@@ -1206,6 +1504,7 @@
             const d = document.getElementById('data-add-att-date')?.value;
             if (!d) return;
             if (!appState.attendanceRecords[d]) appState.attendanceRecords[d] = {};
+            expandedAttMonths[d.substring(0, 7)] = true;
             saveState();
             render();
         }
@@ -1477,6 +1776,8 @@
 
             let html = '';
             const isTestUserM010 = appState.currentUser && appState.currentUser.id === 'M010';
+            const isAdmin = appState.currentUser && appState.currentUser.role === 'admin';
+            const isMember = appState.currentUser && appState.currentUser.role === 'member';
             const pushPerm = ('Notification' in window) ? Notification.permission : 'unsupported';
 
             html += `
@@ -1484,8 +1785,8 @@
                     <div class="flex items-center space-x-2 cursor-pointer" onclick="goHome()">
                         ${renderLogoImage("w-9 h-9")}
                         <div class="truncate">
-                            <h1 class="font-bold text-slate-900 text-xs md:text-sm leading-tight truncate">김보형코치의 토요일 주말레슨</h1>
-                            <p class="text-[9px] text-slate-400 font-medium">Badminton Personal Lesson</p>
+                            <h1 class="font-bold text-slate-900 text-xs md:text-sm leading-tight truncate">토요일 레슨</h1>
+                            <p class="text-[9px] text-slate-400 font-medium">Test</p>
                         </div>
                     </div>
                     ${appState.currentUser ? `
@@ -1494,19 +1795,27 @@
                                 <i class="fa-solid fa-bell text-xs"></i>
                                 ${pushPerm === 'granted' ? `<span class="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-emerald-500 border border-white"></span>` : ''}
                             </button>
-                            <span ${isTestUserM010 ? 'onclick="openTestDateModal()" title="클릭하여 테스트 기준 날짜 변경"' : ''} class="text-[11px] font-semibold px-2 py-0.5 ${isTestUserM010 ? 'bg-amber-100 text-amber-900 cursor-pointer ring-1 ring-amber-300' : 'bg-slate-100 text-slate-700'} rounded-full flex items-center gap-1">
-                                <i class="fa-solid fa-user text-indigo-600 text-[9px]"></i> ${appState.currentUser.role === 'member' ? formatLeaderBannerName(appState.currentUser) : appState.currentUser.name}
+                            ${isMember ? `
+                                <a href="tel:${getCoachPhone()}" title="코치에게 전화하기" class="w-7 h-7 rounded-full bg-slate-100 hover:bg-emerald-100 text-emerald-600 flex items-center justify-center transition">
+                                    <i class="fa-solid fa-phone text-xs"></i>
+                                </a>
+                                <button onclick="openLessonNoticeModal()" title="레슨 공지사항" class="w-7 h-7 rounded-full bg-slate-100 hover:bg-amber-100 text-amber-600 flex items-center justify-center transition">
+                                    <i class="fa-solid fa-bullhorn text-xs"></i>
+                                </button>
+                            ` : ''}
+                            <span ${isAdmin ? 'onclick="openAdminProfileModal()" title="클릭하여 관리자 정보 수정"' : (isTestUserM010 ? 'onclick="openTestDateModal()" title="클릭하여 테스트 기준 날짜 변경"' : '')} class="text-[11px] font-semibold px-2 py-0.5 ${(isAdmin || isTestUserM010) ? 'cursor-pointer hover:ring-1 hover:ring-indigo-300' : ''} ${isTestUserM010 ? 'bg-amber-100 text-amber-900 ring-1 ring-amber-300' : 'bg-slate-100 text-slate-700'} rounded-full flex items-center gap-1">
+                                <i class="fa-solid ${isAdmin ? 'fa-user-shield' : 'fa-user'} text-indigo-600 text-[9px]"></i> ${isMember ? formatLeaderBannerName(appState.currentUser) : appState.currentUser.name}
                                 ${simulatedDateStr && isTestUserM010 ? `<span class="text-[9px] font-mono text-rose-600">(${simulatedDateStr.slice(5)})</span>` : ''}
                             </span>
-                            <button onclick="logout()" class="text-[11px] text-rose-600 font-semibold px-2 py-1 rounded-lg hover:bg-rose-50 transition">
-                                로그아웃
+                            <button onclick="logout()" title="로그아웃" class="w-7 h-7 rounded-full text-rose-600 hover:bg-rose-50 flex items-center justify-center transition">
+                                <i class="fa-solid fa-right-from-bracket text-xs"></i>
                             </button>
                         </div>
                     ` : ''}
                 </header>
             `;
 
-            if (appState.currentUser && appState.currentUser.role === 'admin') {
+            if (isAdmin) {
                 const hasUnresponded = appState.changeRequests && appState.changeRequests.some(r => r.status === '미응답');
                 const hasPendingSignup = appState.users && appState.users.some(u => u.status === 'pending' && !u.preRegistered);
                 const hasPwResetReq = appState.passwordResetRequests && Object.values(appState.passwordResetRequests).some(st => st === 'requested');
@@ -1542,7 +1851,7 @@
             } else {
                 if (appState.currentUser.role === 'data') {
                     html += renderDataAdminView();
-                } else if (appState.currentUser.role === 'admin') {
+                } else if (isAdmin) {
                     if (appState.adminTab === 'attendance') html += renderAdminAttendanceMain();
                     else if (appState.adminTab === 'timetable') html += renderAdminTimetable();
                     else if (appState.adminTab === 'dates') html += renderAdminDates();
@@ -1564,7 +1873,7 @@
             html += `
                 <footer class="bg-white border-t border-slate-100 px-3.5 md:px-5 py-2.5 flex flex-col items-center justify-center text-center">
                     <p class="text-[10px] font-normal text-slate-500 leading-tight">Built by Jinha</p>
-                    <p class="text-[9px] text-slate-400 font-medium leading-tight mt-0.5">Last updated: 2026.12.25 | v.0.2.2</p>
+                    <p class="text-[9px] text-slate-400 font-medium leading-tight mt-0.5">Last updated: 2026.12.26 | v.0.2.3</p>
                 </footer>
             `;
 
@@ -1643,11 +1952,17 @@
         }
 
         // --- Auth Views ---
-        function renderInputWithClear(id, type, placeholder, extraAttrs = '') {
+        function renderInputWithClear(id, type, placeholder, extraAttrs = '', showPwToggle = false) {
             return `
                 <div class="relative flex items-center">
                     <input type="${type}" id="${id}" placeholder="${placeholder}" ${extraAttrs}
-                        class="w-full pl-3 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-indigo-600 focus:bg-white transition">
+                        class="w-full pl-3 ${showPwToggle ? 'pr-14' : 'pr-8'} py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-indigo-600 focus:bg-white transition">
+                    ${showPwToggle ? `
+                        <button type="button" id="${id}-toggle" onclick="togglePasswordVisibility('${id}', '${id}-toggle')" tabindex="-1" title="비밀번호 보기"
+                            class="absolute right-8 text-slate-400 hover:text-slate-600 w-5 h-5 flex items-center justify-center rounded-full">
+                            <i class="fa-solid fa-eye text-xs"></i>
+                        </button>
+                    ` : ''}
                     <button type="button" onclick="clearInputField('${id}')" tabindex="-1"
                         class="absolute right-2.5 text-slate-400 hover:text-slate-600 w-5 h-5 flex items-center justify-center rounded-full">
                         <i class="fa-solid fa-circle-xmark text-xs"></i>
@@ -1672,7 +1987,7 @@
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-slate-600 mb-1">비밀번호</label>
-                            ${renderInputWithClear('login-password', 'password', '비밀번호 입력', 'required')}
+                            ${renderInputWithClear('login-password', 'password', '비밀번호 입력', 'required', true)}
                         </div>
                         <button type="submit" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl shadow-md shadow-indigo-100 transition text-sm">
                             로그인
@@ -1750,8 +2065,8 @@
         }
 
         function handleCheckPwResetStatus() {
-            const phone = document.getElementById('pwreset-phone').value.trim();
-            const user = appState.users.find(u => u.phone === phone && u.status === 'approved');
+            const phone = cleanPhone(document.getElementById('pwreset-phone').value);
+            const user = appState.users.find(u => cleanPhone(u.phone) === phone && u.status === 'approved');
             const area = document.getElementById('pwreset-action-area');
             if (!user) return showModal('조회 실패', '가입 승인된 회원의 핸드폰 번호가 아닙니다.');
 
@@ -1767,7 +2082,7 @@
         }
 
         function requestPwResetAction(phone) {
-            appState.passwordResetRequests[phone] = 'requested';
+            appState.passwordResetRequests[cleanPhone(phone)] = 'requested';
             saveState();
             showModal('요청 완료', '관리자에게 비밀번호 재설정을 요청했습니다.');
             handleCheckPwResetStatus();
@@ -1778,10 +2093,10 @@
             const pwConfirm = document.getElementById('new-pw-confirm-input').value.trim();
             if (pw.length < 4 || pw.length > 12) return showModal('입력 오류', '비밀번호는 4자 이상 12자 이하만 가능합니다.');
             if (pw !== pwConfirm) return showModal('비밀번호 불일치', '비밀번호와 비밀번호 확인이 다릅니다.');
-            const user = appState.users.find(u => u.phone === phone);
+            const user = appState.users.find(u => cleanPhone(u.phone) === cleanPhone(phone));
             if (user) {
                 user.password = pw;
-                delete appState.passwordResetRequests[phone];
+                delete appState.passwordResetRequests[cleanPhone(phone)];
                 saveState();
                 showModal('변경 완료', '비밀번호가 성공적으로 재설정되었습니다.', 'fa-solid fa-circle-check', () => goToLogin());
             }
@@ -1872,7 +2187,7 @@
                             <div class="bg-gradient-to-r from-indigo-600 to-violet-600 rounded-xl p-3 text-white shadow-sm space-y-2">
                                 <div class="flex items-center justify-between">
                                     <div>
-                                        <span class="text-[10px] text-indigo-200 font-semibold block leading-none mb-0.5">금주 레슨 참석 여부 확인</span>
+                                        <span class="text-[10px] text-indigo-200 font-semibold block leading-none mb-0.5">참석 여부</span>
                                         <h2 class="text-xs md:text-sm font-bold flex items-center gap-1"><i class="fa-solid fa-calendar-day text-[11px]"></i> 금주 레슨날짜 : ${formattedDate}</h2>
                                     </div>
                                 </div>
@@ -1947,16 +2262,16 @@
                                 }
                             </div>
                             <button onclick="goToMemberChange()" class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold rounded-lg transition flex items-center gap-1">
-                                <i class="fa-solid fa-clock text-[9px]"></i> ${isAnyAssigned ? '시간변경요청' : '레슨신청'}
+                                <i class="fa-solid fa-clock text-[9px]"></i> ${isAnyAssigned ? '변경요청' : '레슨신청'}
                             </button>
                         </div>
                         <div class="space-y-1.5">
-                            <h3 class="text-xs font-bold text-slate-800 flex items-center gap-1"><i class="fa-solid fa-table text-indigo-600"></i> 인원배정 시간표 (${appState.viewMonth}월)</h3>
+                            <h3 class="text-xs font-bold text-slate-800 flex items-center gap-1"><i class="fa-solid fa-table text-indigo-600"></i> 인원배정 시간표</h3>
                             ${isFallback ? `<div class="px-2 py-1 bg-amber-50 border border-amber-200 rounded-lg text-[10px] text-amber-800"><i class="fa-solid fa-info-circle mr-1"></i> 아직 등록이 되지 않아 <strong>지난달 시간표</strong>로 안내합니다.</div>` : ''}
                             ${renderCompactTimetableHTML(timetable, highlightNames)}
                         </div>
                         <div class="space-y-1.5 pt-2 border-t border-slate-100">
-                            <h3 class="text-xs font-bold text-slate-800 flex items-center gap-1"><i class="fa-solid fa-calendar text-indigo-600"></i> 레슨일정 안내 (${appState.viewMonth}월)</h3>
+                            <h3 class="text-xs font-bold text-slate-800 flex items-center gap-1"><i class="fa-solid fa-calendar text-indigo-600"></i> 레슨일정 안내</h3>
                             ${(!monthData || !monthData.isRegistered) ? `<div class="py-4 text-center bg-slate-50 rounded-lg border border-dashed border-slate-200"><p class="text-[11px] font-medium text-slate-500">레슨날짜 업데이트 전입니다.</p></div>` : renderRealCalendarHTML(appState.viewYear, appState.viewMonth, monthData.dates, false, true)}
                         </div>
                     </div>
@@ -1985,7 +2300,7 @@
                             <div class="p-2 bg-indigo-50/60 rounded-xl border border-indigo-100 text-xs flex justify-between items-center gap-2">
                                 <div class="min-w-0">
                                     <span class="font-semibold text-slate-500 block text-[10px]">요청 회원</span>
-                                    ${activeGroup.length > 1 ? `<div class="flex flex-wrap gap-2 mt-1">${activeGroup.map((m, idx) => `<label class="inline-flex items-center gap-1 font-bold text-indigo-800 cursor-pointer"><input type="radio" name="change_target_member_id" value="${m.id}" ${idx === 0 ? 'checked' : ''} class="text-indigo-600">${m.name}</label>`).join('')}</div>` : `<span class="font-bold text-indigo-700">${user.name} (${user.phone})</span>`}
+                                    ${activeGroup.length > 1 ? `<div class="flex flex-wrap gap-2 mt-1">${activeGroup.map((m, idx) => `<label class="inline-flex items-center gap-1 font-bold text-indigo-800 cursor-pointer"><input type="radio" name="change_target_member_id" value="${m.id}" ${idx === 0 ? 'checked' : ''} class="text-indigo-600">${m.name}</label>`).join('')}</div>` : `<span class="font-bold text-indigo-700">${user.name} (${formatPhone(user.phone)})</span>`}
                                 </div>
                                 ${appState.editingChangeRequestId ? '<span class="px-2 py-0.5 bg-amber-100 text-amber-800 text-[10px] font-bold rounded flex-shrink-0">요청 수정 모드</span>' : ''}
                             </div>
@@ -2026,7 +2341,7 @@
             const thisSatStr = appState.attendanceViewDate || getThisSaturdayStr();
             const yearMonthKey = thisSatStr.substring(0, 7);
             const monthSchedule = appState.monthlySchedule[yearMonthKey];
-            const isOffDay = monthSchedule && monthSchedule.dates && monthSchedule.dates[thisSatStr] === 'off';
+            const isOffDay = Boolean(HOLIDAYS_DB[thisSatStr]) || (monthSchedule && monthSchedule.dates && monthSchedule.dates[thisSatStr] === 'off');
             const currentRec = appState.attendanceRecords[thisSatStr] || {};
             const { timetable } = getTimetableForMonth(appState.viewYear, appState.viewMonth);
             const slots = timetable.slots;
@@ -2040,7 +2355,7 @@
                             <i class="fa-solid fa-calendar-day"></i> ${thisSatStr} (토) <i class="fa-solid fa-caret-down text-[10px]"></i>
                         </button>
                     </div>
-                    ${isOffDay ? `<div class="bg-rose-50 border border-rose-200 rounded-2xl p-8 text-center space-y-2 shadow-2xs"><div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto text-xl"><i class="fa-solid fa-calendar-xmark"></i></div><h3 class="text-base font-bold text-rose-800">${thisSatStr} (토요일)은 휴강일입니다.</h3><p class="text-xs text-rose-600">일정/금액 탭에서 휴강으로 설정된 날짜입니다.</p></div>` : `
+                    ${isOffDay ? `<div class="bg-rose-50 border border-rose-200 rounded-2xl p-8 text-center space-y-2 shadow-2xs"><div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto text-xl"><i class="fa-solid fa-calendar-xmark"></i></div><h3 class="text-base font-bold text-rose-800">${thisSatStr} (토요일)은 휴강일/공휴일입니다.</h3><p class="text-xs text-rose-600">일정/금액 탭에서 휴강 또는 공휴일로 지정된 날짜입니다.</p></div>` : `
                         <div class="bg-white rounded-2xl p-3.5 shadow-2xs border border-slate-100 space-y-2.5">
                             <div class="w-full border border-slate-200 rounded-xl overflow-hidden shadow-2xs bg-white text-xs">
                                 <table class="w-full border-collapse text-center">
@@ -2125,14 +2440,15 @@
             for (let d = 1; d <= totalDays; d++) {
                 const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
                 const isSat = new Date(year, month - 1, d).getDay() === 6;
-                const isOffDay = datesMap[dateStr] === 'off';
+                const holidayName = HOLIDAYS_DB[dateStr];
+                const isOffDay = datesMap[dateStr] === 'off' || Boolean(holidayName);
                 const isAfterThisWeek = dateStr > maxAllowedSatStr;
                 if (isSat && !isOffDay && !isAfterThisWeek) daysHTML += `<button onclick="selectAttendanceDate('${dateStr}')" class="p-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700">${d}</button>`;
-                else if (isSat && isOffDay) daysHTML += `<div class="p-1.5 rounded-lg text-[10px] font-bold bg-rose-100 text-rose-500 cursor-not-allowed" title="휴강일">${d}<span class="block text-[8px] leading-none">휴강</span></div>`;
-                else daysHTML += `<div class="p-1.5 rounded-lg text-xs text-slate-300 cursor-not-allowed">${d}</div>`;
+                else if (isSat && isOffDay) daysHTML += `<div class="p-1 rounded-lg text-[10px] font-bold bg-rose-100 text-rose-500 cursor-not-allowed" title="${holidayName || '휴강일'}">${d}<span class="block text-[7px] leading-none truncate">${holidayName || '휴강'}</span></div>`;
+                else daysHTML += `<div class="p-1.5 rounded-lg text-xs ${holidayName ? 'text-rose-400 font-bold' : 'text-slate-300'} cursor-not-allowed">${d}${holidayName ? `<span class="block text-[7px] leading-none truncate">${holidayName}</span>` : ''}</div>`;
             }
             const canGoNextMonth = (year < maxYear) || (year === maxYear && month < maxMonth);
-            content.innerHTML = `<div class="space-y-2"><div class="flex items-center justify-between text-xs font-bold"><span>${year}년 ${month}월</span><div class="space-x-1"><button onclick="changeAttendanceModalMonth(-1)" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 rounded">이전달</button>${canGoNextMonth ? `<button onclick="changeAttendanceModalMonth(1)" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 rounded">다음달</button>` : `<button disabled class="px-2 py-0.5 bg-slate-50 text-slate-300 rounded cursor-not-allowed">다음달</button>`}</div></div><div class="grid grid-cols-7 gap-1 text-center text-xs"><div class="text-rose-500 font-bold">일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div class="text-indigo-600 font-bold">토</div>${daysHTML}</div><p class="text-[10px] text-slate-400 text-center">※ 이번 주 토요일(${maxAllowedSatStr})까지만 선택 가능하며 휴강일은 제외됩니다.</p></div>`;
+            content.innerHTML = `<div class="space-y-2"><div class="flex items-center justify-between text-xs font-bold"><span>${year}년 ${month}월</span><div class="space-x-1"><button onclick="changeAttendanceModalMonth(-1)" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 rounded">이전달</button>${canGoNextMonth ? `<button onclick="changeAttendanceModalMonth(1)" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 rounded">다음달</button>` : `<button disabled class="px-2 py-0.5 bg-slate-50 text-slate-300 rounded cursor-not-allowed">다음달</button>`}</div></div><div class="grid grid-cols-7 gap-1 text-center text-xs"><div class="text-rose-500 font-bold">일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div class="text-indigo-600 font-bold">토</div>${daysHTML}</div><p class="text-[10px] text-slate-400 text-center">※ 이번 주 토요일(${maxAllowedSatStr})까지만 선택 가능하며 공휴일/휴강일은 자동 제외됩니다.</p></div>`;
             document.getElementById('attendance-date-modal').classList.remove('hidden');
         }
         function closeAttendanceDateModal() { document.getElementById('attendance-date-modal').classList.add('hidden'); }
@@ -2158,11 +2474,34 @@
             const { timetable } = getTimetableForMonth(appState.timetableYear, appState.timetableMonth, false);
             const pendingRequests = appState.changeRequests.filter(r => r.status === '미응답' || r.status === '처리중');
             const targetEnrollMonthKey = `${appState.timetableYear}-${String(appState.timetableMonth).padStart(2, '0')}`;
+
+            // 전 달 키 계산
+            let prevY = appState.timetableYear, prevM = appState.timetableMonth - 1;
+            if (prevM < 1) { prevM = 12; prevY -= 1; }
+            const prevMonthKey = `${prevY}-${String(prevM).padStart(2, '0')}`;
+
             const enrollMap = (appState.nextMonthEnrollment && appState.nextMonthEnrollment[targetEnrollMonthKey]) || {};
+            const newAppNames = new Set(
+                (appState.changeRequests || [])
+                    .filter(r => r.isNewApplication)
+                    .map(r => r.name)
+            );
+            const newAppIds = new Set(
+                (appState.changeRequests || [])
+                    .filter(r => r.isNewApplication && r.userId)
+                    .map(r => r.userId)
+            );
+
+            // 전 달 수강회원 + 레슨신규 신청 회원 (중복 제외)
             const monthEnrolledMembers = appState.users.filter(u =>
                 u.role !== 'admin' && u.role !== 'data' && u.status === 'approved' &&
-                isMemberAssignedInMonth(u.name, targetEnrollMonthKey) &&
-                isMemberJoinedByMonth(u, targetEnrollMonthKey)
+                (
+                    isMemberAssignedInMonth(u.name, prevMonthKey) ||
+                    isMemberAssignedInMonth(u.name, targetEnrollMonthKey) ||
+                    newAppNames.has(u.name) ||
+                    newAppIds.has(u.id) ||
+                    Boolean(enrollMap[u.id])
+                )
             );
             const sortedEnrollUsers = [...monthEnrolledMembers].sort((a, b) => {
                 const rank = (st) => st === 'paid' ? 0 : st === 'enroll' ? 1 : st === 'drop' ? 2 : 3;
@@ -2223,11 +2562,11 @@
                         <div class="flex items-center justify-between">
                             <h3 class="text-xs font-bold text-slate-800 flex items-center gap-1.5"><i class="fa-solid fa-user-check text-indigo-600"></i> ${appState.timetableMonth}월 수강여부 (${sortedEnrollUsers.length}명)</h3>
                             <div class="flex items-center gap-2">
-                                <span class="text-[10px] text-slate-400">클릭 시 상태 변경</span>
+                                <span class="text-[10px] text-slate-400">전달 수강 + 신규신청</span>
                                 <button onclick="markAllEnrolledPaid('${targetEnrollMonthKey}')" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg text-[10px] transition">완료</button>
                             </div>
                         </div>
-                        ${sortedEnrollUsers.length === 0 ? `<p class="text-xs text-slate-400 text-center py-2">${appState.timetableMonth}월 수강 중인 회원이 없습니다.</p>` : `<div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-xs">${sortedEnrollUsers.map(u => {
+                        ${sortedEnrollUsers.length === 0 ? `<p class="text-xs text-slate-400 text-center py-2">${appState.timetableMonth}월 수강 대상 회원이 없습니다.</p>` : `<div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-xs">${sortedEnrollUsers.map(u => {
                             const st = enrollMap[u.id] || 'unselected';
                             let btnText = '미응답', btnClass = 'bg-slate-100 text-slate-500 hover:bg-slate-200', cardBorder = 'border-slate-100 bg-slate-50/40';
                             if (st === 'enroll') { btnText = '수강'; btnClass = 'bg-indigo-600 text-white font-bold hover:bg-indigo-700'; cardBorder = 'border-indigo-200 bg-indigo-50/40'; }
@@ -2447,7 +2786,7 @@
             const logsText = (req.logs || []).map(l => `• [${l.status}] ${l.date} : ${l.comment || '내용 없음'}`).join('\n');
             document.getElementById('modal-title').innerText = '처리완료 상세 내역 수정';
             document.getElementById('modal-icon').innerHTML = `<i class="fa-solid fa-pen-to-square"></i>`;
-            document.getElementById('modal-message').innerHTML = `<div class="text-left space-y-2"><div class="bg-slate-50 p-2 rounded-lg text-[11px] space-y-0.5"><div><strong>요청회원:</strong> ${req.name} (${req.phone})</div><div><strong>신청일시:</strong> ${req.requestDate}</div><div><strong>요청내용:</strong> ${req.content}</div></div><div><label class="block text-[11px] font-bold text-slate-700 mb-1">상태 변경 선택</label><select id="completed-edit-status" class="w-full p-2 border border-slate-200 rounded-lg text-xs font-semibold bg-white focus:outline-none focus:border-indigo-600"><option value="처리완료" selected>처리완료</option><option value="처리중">처리중</option><option value="요청취소">요청취소</option></select></div><div><label class="block text-[11px] font-bold text-slate-700 mb-1">최종 응답 내용 수정</label><textarea id="completed-edit-comment" rows="2" class="w-full p-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-indigo-600">${req.comment || ''}</textarea></div><div class="bg-indigo-50/50 p-2 rounded-lg text-[10px] text-slate-600 whitespace-pre-line max-h-24 overflow-y-auto"><strong class="text-indigo-700 block mb-0.5">[처리 로그 기록]</strong>${logsText || '기록 없음'}</div></div>`;
+            document.getElementById('modal-message').innerHTML = `<div class="text-left space-y-2"><div class="bg-slate-50 p-2 rounded-lg text-[11px] space-y-0.5"><div><strong>요청회원:</strong> ${req.name} (${formatPhone(req.phone)})</div><div><strong>신청일시:</strong> ${req.requestDate}</div><div><strong>요청내용:</strong> ${req.content}</div></div><div><label class="block text-[11px] font-bold text-slate-700 mb-1">상태 변경 선택</label><select id="completed-edit-status" class="w-full p-2 border border-slate-200 rounded-lg text-xs font-semibold bg-white focus:outline-none focus:border-indigo-600"><option value="처리완료" selected>처리완료</option><option value="처리중">처리중</option><option value="요청취소">요청취소</option></select></div><div><label class="block text-[11px] font-bold text-slate-700 mb-1">최종 응답 내용 수정</label><textarea id="completed-edit-comment" rows="2" class="w-full p-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-indigo-600">${req.comment || ''}</textarea></div><div class="bg-indigo-50/50 p-2 rounded-lg text-[10px] text-slate-600 whitespace-pre-line max-h-24 overflow-y-auto"><strong class="text-indigo-700 block mb-0.5">[처리 로그 기록]</strong>${logsText || '기록 없음'}</div></div>`;
             document.getElementById('modal-actions').innerHTML = `<button onclick="closeModal()" class="flex-1 py-2 bg-slate-100 text-slate-700 font-medium rounded-xl hover:bg-slate-200 transition text-xs">닫기</button><button onclick="saveCompletedChangeEdit('${req.id}')" class="flex-1 py-2 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 transition text-xs">저장</button>`;
             document.getElementById('custom-modal').classList.remove('hidden');
         }
@@ -2473,7 +2812,7 @@
             if (req.status === '처리중') statusBadge = 'bg-amber-100 text-amber-800';
             if (req.status === '처리완료') statusBadge = 'bg-emerald-100 text-emerald-800';
             const logsList = (req.logs || []).map(l => `<div class="text-[10px] text-slate-500 flex items-center gap-2 font-mono"><span class="font-bold text-indigo-600">[${l.status}]</span><span>${l.date}</span><span class="text-slate-600">- ${l.comment || '내용 없음'}</span></div>`).join('');
-            return `<div class="p-3 space-y-2 text-xs ${req.isNewApplication ? 'bg-rose-50/40' : 'hover:bg-slate-50/60'} transition"><div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1"><div class="flex items-center space-x-1.5 flex-wrap">${req.isNewApplication ? '<span class="px-2 py-0.5 bg-rose-600 text-white text-[10px] font-bold rounded-md">신규신청</span>' : ''}<span class="font-bold text-slate-900 text-xs whitespace-nowrap-cell">${req.name}</span><span class="text-slate-400 font-mono text-[10px] whitespace-nowrap-cell">(${req.phone})</span><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${statusBadge}">${req.status}</span></div><span class="text-[10px] text-slate-400 whitespace-nowrap-cell"><i class="fa-regular fa-clock mr-1"></i>${req.requestDate}</span></div><p class="text-slate-800 font-semibold bg-white p-2 rounded-xl border border-slate-100">${req.content}</p>${logsList ? `<div class="p-2 bg-indigo-50/40 rounded-lg border border-indigo-100 space-y-0.5"><span class="font-bold text-[10px] text-indigo-700 block">요청 내역 로그 기록</span><div>${logsList}</div></div>` : ''}<div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5"><input type="text" id="change-comment-${req.id}" value="${req.comment || ''}" placeholder="관리자 답변 및 코멘트 입력" class="flex-1 min-w-0 px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-indigo-600"><div class="flex items-center gap-1"><button onclick="processChangeRequest('${req.id}', '처리중')" class="px-2 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-semibold rounded-lg text-[10px] whitespace-nowrap-cell">처리중</button><button onclick="processChangeRequest('${req.id}', '처리완료')" class="px-2 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg text-[10px] whitespace-nowrap-cell">처리완료</button><button onclick="processChangeRequest('${req.id}', '처리완료', '요청취소')" class="px-2 py-1.5 bg-slate-500 hover:bg-slate-600 text-white font-semibold rounded-lg text-[10px] whitespace-nowrap-cell">요청취소</button></div></div></div>`;
+            return `<div class="p-3 space-y-2 text-xs ${req.isNewApplication ? 'bg-rose-50/40' : 'hover:bg-slate-50/60'} transition"><div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1"><div class="flex items-center space-x-1.5 flex-wrap">${req.isNewApplication ? '<span class="px-2 py-0.5 bg-rose-600 text-white text-[10px] font-bold rounded-md">신규신청</span>' : ''}<span class="font-bold text-slate-900 text-xs whitespace-nowrap-cell">${req.name}</span><span class="text-slate-400 font-mono text-[10px] whitespace-nowrap-cell">(${formatPhone(req.phone)})</span><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${statusBadge}">${req.status}</span></div><span class="text-[10px] text-slate-400 whitespace-nowrap-cell"><i class="fa-regular fa-clock mr-1"></i>${req.requestDate}</span></div><p class="text-slate-800 font-semibold bg-white p-2 rounded-xl border border-slate-100">${req.content}</p>${logsList ? `<div class="p-2 bg-indigo-50/40 rounded-lg border border-indigo-100 space-y-0.5"><span class="font-bold text-[10px] text-indigo-700 block">요청 내역 로그 기록</span><div>${logsList}</div></div>` : ''}<div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5"><input type="text" id="change-comment-${req.id}" value="${req.comment || ''}" placeholder="관리자 답변 및 코멘트 입력" class="flex-1 min-w-0 px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-indigo-600"><div class="flex items-center gap-1"><button onclick="processChangeRequest('${req.id}', '처리중')" class="px-2 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-semibold rounded-lg text-[10px] whitespace-nowrap-cell">처리중</button><button onclick="processChangeRequest('${req.id}', '처리완료')" class="px-2 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg text-[10px] whitespace-nowrap-cell">처리완료</button><button onclick="processChangeRequest('${req.id}', '처리완료', '요청취소')" class="px-2 py-1.5 bg-slate-500 hover:bg-slate-600 text-white font-semibold rounded-lg text-[10px] whitespace-nowrap-cell">요청취소</button></div></div></div>`;
         }
         function processChangeRequest(reqId, newStatus, customActionLabel = null) {
             const req = appState.changeRequests.find(r => r.id === reqId);
@@ -2492,22 +2831,23 @@
         function renderAdminMembers() {
             const pendingUsers = appState.users.filter(u => u.status === 'pending' && !u.preRegistered);
             const pwResetRequestedPhones = Object.keys(appState.passwordResetRequests || {}).filter(ph => appState.passwordResetRequests[ph] === 'requested');
-            const pwResetUsers = pwResetRequestedPhones.map(ph => appState.users.find(u => u.phone === ph)).filter(Boolean);
+            const pwResetUsers = pwResetRequestedPhones.map(ph => appState.users.find(u => cleanPhone(u.phone) === cleanPhone(ph))).filter(Boolean);
             const approvedUsers = appState.users.filter(u => u.role !== 'admin' && u.role !== 'data' && u.status === 'approved');
             const enrolledUsers = approvedUsers.filter(u => isMemberCurrentlyAssigned(u.name));
             const unenrolledUsers = approvedUsers.filter(u => !isMemberCurrentlyAssigned(u.name));
 
             return `
                 <div class="space-y-3.5">
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-2">
                         <h2 class="text-sm font-bold text-slate-900">회원 관리</h2>
                         <div class="flex items-center gap-1.5">
-                            <button onclick="goToAdminMemberAdd()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl text-xs shadow-2xs transition flex items-center gap-1"><i class="fa-solid fa-user-plus"></i> 회원추가</button>
-                            <button onclick="setAdminTab('non_members')" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-800 text-white font-semibold rounded-xl text-xs shadow-2xs transition flex items-center gap-1"><i class="fa-solid fa-user-tag"></i> 비회원</button>
+                            <button onclick="openMemberSearchModal()" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs shadow-2xs transition flex items-center gap-1 border border-slate-200"><i class="fa-solid fa-magnifying-glass"></i> 회원검색</button>
+                            <button onclick="goToAdminMemberAdd()" class="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl text-xs shadow-2xs transition flex items-center gap-1"><i class="fa-solid fa-user-plus"></i> 회원추가</button>
+                            <button onclick="setAdminTab('non_members')" class="px-2.5 py-1.5 bg-slate-700 hover:bg-slate-800 text-white font-semibold rounded-xl text-xs shadow-2xs transition flex items-center gap-1"><i class="fa-solid fa-user-tag"></i> 비회원</button>
                         </div>
                     </div>
-                    ${pwResetUsers.length > 0 ? `<div class="bg-rose-50/80 border border-rose-200 rounded-2xl p-3 space-y-2"><h3 class="font-bold text-rose-900 text-xs flex items-center gap-1"><i class="fa-solid fa-key text-rose-600"></i> 비밀번호 재설정 요청 회원 (${pwResetUsers.length}명)</h3><div class="space-y-1.5">${pwResetUsers.map(u => `<div class="bg-white p-2 rounded-xl border border-rose-100 flex items-center justify-between text-xs"><div><span class="font-bold text-slate-800">${u.name}</span><span class="text-slate-500 ml-1">(${u.phone})</span></div><button onclick="approvePasswordResetByAdmin('${u.phone}')" class="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white font-semibold rounded-lg transition text-xs">승인</button></div>`).join('')}</div></div>` : ''}
-                    ${pendingUsers.length > 0 ? `<div class="bg-amber-50/70 border border-amber-200 rounded-2xl p-3 space-y-2"><h3 class="font-bold text-amber-900 text-xs flex items-center gap-1"><i class="fa-solid fa-triangle-exclamation text-amber-600"></i> 가입 승인 대기 회원 (${pendingUsers.length}명)</h3><div class="space-y-1.5">${pendingUsers.map(u => `<div class="bg-white p-2 rounded-xl border border-amber-100 flex items-center justify-between text-xs"><div><span class="font-bold text-slate-800">${u.name}</span><span class="text-slate-500 ml-1">(${u.phone})</span></div><div class="flex items-center gap-1"><button onclick="approveUser('${u.phone}')" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg transition text-xs">승인</button><button onclick="rejectPendingUser('${u.phone}')" class="px-2.5 py-1 bg-rose-500 hover:bg-rose-600 text-white font-semibold rounded-lg transition text-xs">거부</button></div></div>`).join('')}</div></div>` : ''}
+                    ${pwResetUsers.length > 0 ? `<div class="bg-rose-50/80 border border-rose-200 rounded-2xl p-3 space-y-2"><h3 class="font-bold text-rose-900 text-xs flex items-center gap-1"><i class="fa-solid fa-key text-rose-600"></i> 비밀번호 재설정 요청 회원 (${pwResetUsers.length}명)</h3><div class="space-y-1.5">${pwResetUsers.map(u => `<div class="bg-white p-2 rounded-xl border border-rose-100 flex items-center justify-between text-xs"><div><span class="font-bold text-slate-800">${u.name}</span><span class="text-slate-500 ml-1">(${formatPhone(u.phone)})</span></div><button onclick="approvePasswordResetByAdmin('${u.phone}')" class="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white font-semibold rounded-lg transition text-xs">승인</button></div>`).join('')}</div></div>` : ''}
+                    ${pendingUsers.length > 0 ? `<div class="bg-amber-50/70 border border-amber-200 rounded-2xl p-3 space-y-2"><h3 class="font-bold text-amber-900 text-xs flex items-center gap-1"><i class="fa-solid fa-triangle-exclamation text-amber-600"></i> 가입 승인 대기 회원 (${pendingUsers.length}명)</h3><div class="space-y-1.5">${pendingUsers.map(u => `<div class="bg-white p-2 rounded-xl border border-amber-100 flex items-center justify-between text-xs"><div><span class="font-bold text-slate-800">${u.name}</span><span class="text-slate-500 ml-1">(${formatPhone(u.phone)})</span></div><div class="flex items-center gap-1"><button onclick="approveUser('${u.phone}')" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg transition text-xs">승인</button><button onclick="rejectPendingUser('${u.phone}')" class="px-2.5 py-1 bg-rose-500 hover:bg-rose-600 text-white font-semibold rounded-lg transition text-xs">거부</button></div></div>`).join('')}</div></div>` : ''}
                     <div class="bg-white rounded-2xl shadow-2xs border border-slate-100 overflow-hidden">
                         <div class="p-2.5 bg-indigo-50/50 border-b border-slate-100 font-bold text-xs text-indigo-900 flex items-center justify-between"><span><i class="fa-solid fa-user-check mr-1 text-indigo-600"></i>수강 회원 목록</span><span class="text-[11px] font-normal text-slate-500">${enrolledUsers.length}명</span></div>
                         <div class="overflow-x-auto"><table class="w-full text-left border-collapse text-xs"><thead><tr class="bg-slate-50 border-b border-slate-100 text-slate-600 font-semibold whitespace-nowrap-cell"><th class="p-2.5">회원번호</th><th class="p-2.5">이름</th><th class="p-2.5">레슨시간</th><th class="p-2.5 text-center">상세</th></tr></thead><tbody class="divide-y divide-slate-100">${enrolledUsers.map(u => `<tr class="hover:bg-slate-50 transition"><td class="p-2.5 font-mono font-bold text-indigo-600 whitespace-nowrap-cell">${u.id}</td><td class="p-2.5 font-bold text-slate-800 whitespace-nowrap-cell">${u.name}</td><td class="p-2.5 text-slate-700 whitespace-nowrap-cell font-medium">${getMemberLessonTime(u.name)}</td><td class="p-2.5 text-center whitespace-nowrap-cell"><button onclick="openMemberDetail('${u.phone}')" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg transition">상세보기</button></td></tr>`).join('')}</tbody></table></div>
@@ -2533,40 +2873,45 @@
         }
         function removeTempInquiryPhoto(idx) { tempInquiryPhotos.splice(idx, 1); render(); }
         function lookupInquiryByPhone() {
-            const phone = (document.getElementById('inq-phone')?.value || '').trim();
+            const phone = cleanPhone(document.getElementById('inq-phone')?.value || '');
             if (!phone) return showModal('입력 필요', '조회할 핸드폰 번호를 입력해주세요.');
             openInquiryHistoryPopup(phone);
         }
         function openInquiryHistoryPopup(phone) {
-            const matched = (appState.inquiries || []).filter(i => i.phone === phone).sort((a, b) => new Date(b.date) - new Date(a.date));
-            if (matched.length === 0) return showModal('조회 결과', `${phone} 번호의 이전 문의 내역이 없습니다.`);
+            const pClean = cleanPhone(phone);
+            const matched = (appState.inquiries || []).filter(i => cleanPhone(i.phone) === pClean).sort((a, b) => new Date(b.date) - new Date(a.date));
+            if (matched.length === 0) return showModal('조회 결과', `${formatPhone(phone)} 번호의 이전 문의 내역이 없습니다.`);
             const nameInput = document.getElementById('inq-name');
             const phoneInput = document.getElementById('inq-phone');
             if (nameInput && !nameInput.value.trim()) nameInput.value = matched[0].name || '';
-            if (phoneInput && !phoneInput.value.trim()) phoneInput.value = phone;
+            if (phoneInput && !phoneInput.value.trim()) phoneInput.value = pClean;
             const listHtml = matched.map(item => `<div class="p-2 bg-slate-50 border border-slate-200 rounded-lg text-left space-y-1"><div class="flex items-center justify-between text-[10px]"><span class="font-bold text-slate-800">${item.name || '문의자'}</span><span class="font-mono text-slate-500">${item.date} · <strong>${item.status}</strong></span></div><p class="text-xs text-slate-700">${item.content || '(메모 없음)'}</p>${Array.isArray(item.photos) && item.photos.length > 0 ? `<div class="flex flex-wrap gap-1 pt-0.5">${item.photos.map(p => `<img src="${p.dataUrl}" onclick="openPhotoLightbox('${p.dataUrl}', '${p.uploadedAt}')" class="w-10 h-10 object-cover rounded border border-slate-200 cursor-pointer">`).join('')}</div>` : ''}</div>`).join('');
-            document.getElementById('modal-title').innerText = `${phone} 이전 문의 내역 (${matched.length}건)`;
+            document.getElementById('modal-title').innerText = `${formatPhone(phone)} 이전 문의 내역 (${matched.length}건)`;
             document.getElementById('modal-icon').innerHTML = `<i class="fa-solid fa-comment-dots"></i>`;
             document.getElementById('modal-message').innerHTML = `<div class="space-y-1.5 max-h-60 overflow-y-auto">${listHtml}</div>`;
-            document.getElementById('modal-actions').innerHTML = `<button onclick="closeModal()" class="flex-1 py-2 bg-slate-100 text-slate-700 font-medium rounded-xl text-xs">닫기</button><button onclick="preRegisterFromInquiry('${phone}')" class="flex-1 py-2 bg-indigo-600 text-white font-medium rounded-xl text-xs">사전등록</button>`;
+            document.getElementById('modal-actions').innerHTML = `<button onclick="closeModal()" class="flex-1 py-2 bg-slate-100 text-slate-700 font-medium rounded-xl text-xs">닫기</button><button onclick="preRegisterFromInquiry('${pClean}')" class="flex-1 py-2 bg-indigo-600 text-white font-medium rounded-xl text-xs">사전등록</button>`;
             document.getElementById('custom-modal').classList.remove('hidden');
         }
         function preRegisterFromInquiry(phone) {
-            const matched = (appState.inquiries || []).filter(i => i.phone === phone).sort((a, b) => new Date(b.date) - new Date(a.date));
+            const pClean = cleanPhone(phone);
+            const matched = (appState.inquiries || []).filter(i => cleanPhone(i.phone) === pClean).sort((a, b) => new Date(b.date) - new Date(a.date));
             if (matched.length === 0) return closeModal();
             const memoLines = matched.map(m => `[${m.date} / ${m.status}] ${m.content || '(내용 없음)'}`).join('\n');
-            const existing = appState.users.find(u => u.phone === phone);
+            const inquiryPhotos = matched.flatMap(m => Array.isArray(m.photos) ? m.photos : []);
+
+            const existing = appState.users.find(u => cleanPhone(u.phone) === pClean);
             if (existing) {
                 existing.memo = existing.memo ? `${existing.memo}\n\n[이전 문의 내역]\n${memoLines}` : `[이전 문의 내역]\n${memoLines}`;
+                if (!Array.isArray(existing.photos)) existing.photos = [];
+                if (inquiryPhotos.length > 0) existing.photos = [...inquiryPhotos, ...existing.photos];
                 saveState(); closeModal(); render();
-                return showModal('메모 추가 완료', `${existing.name} 회원의 상세페이지 메모에 이전 문의 내역이 추가되었습니다.`);
+                return showModal('메모/사진 연동 완료', `${existing.name} 회원의 상세페이지 메모 및 사진(${inquiryPhotos.length}장)이 연동되었습니다.`);
             }
-            const maxNum = appState.users.reduce((max, u) => (u.id && u.id.startsWith('M')) ? Math.max(max, parseInt(u.id.substring(1), 10)) : max, 0);
-            const newId = 'M' + String(maxNum + 1).padStart(3, '0');
+            const newId = generateNextMemberId();
             const latestName = matched[0].name || '문의자';
-            appState.users.push({ id: newId, phone, name: latestName, password: '', role: 'member', status: 'approved', joinDate: getCurrentBaseDateStr(), memo: `[이전 문의 내역]\n${memoLines}`, photos: [], preRegistered: true });
+            appState.users.push({ id: newId, phone: pClean, name: latestName, password: '', role: 'member', status: 'approved', joinDate: getCurrentBaseDateStr(), memo: `[이전 문의 내역]\n${memoLines}`, photos: [...inquiryPhotos], preRegistered: true });
             saveState(); closeModal(); render();
-            showModal('사전등록 완료', `${latestName}(${newId}) 회원이 사전등록되었으며, 이전 문의 내역이 메모에 추가되었습니다.`, 'fa-solid fa-circle-check');
+            showModal('사전등록 완료', `${latestName}(${newId}) 회원이 사전등록되었으며, 이전 문의 내역과 첨부 사진(${inquiryPhotos.length}장)이 연동되었습니다.`, 'fa-solid fa-circle-check');
         }
 
         function renderAdminNonMembers() {
@@ -2591,19 +2936,19 @@
                     </div>
                     <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
                         <button onclick="toggleNonMemberSection('inquiry')" class="w-full px-3.5 py-2.5 bg-sky-50/70 flex items-center justify-between text-xs font-bold text-sky-900"><span><i class="fa-solid fa-comment-dots mr-1.5 text-sky-600"></i>문의중 (${uniqueInquiries.length}명)</span><i class="fa-solid ${nonMemberAccordions.inquiry ? 'fa-chevron-up' : 'fa-chevron-down'} text-slate-400"></i></button>
-                        ${nonMemberAccordions.inquiry ? `<div class="p-3 space-y-2.5 border-t border-slate-100 text-xs"><div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200 space-y-2"><div class="flex items-center gap-1.5 w-full"><input type="text" id="inq-name" placeholder="이름" class="w-20 flex-shrink-0 px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs"><input type="text" id="inq-phone" placeholder="핸드폰 번호" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'')" class="flex-1 min-w-0 px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono"><button onclick="lookupInquiryByPhone()" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-800 text-white font-semibold rounded-lg text-xs flex-shrink-0 whitespace-nowrap">조회</button></div><input type="text" id="inq-content" placeholder="문의 내용 메모" class="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs"><div class="flex items-center justify-between gap-2"><label class="px-2.5 py-1 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-semibold rounded-lg text-[11px] cursor-pointer inline-flex items-center gap-1"><i class="fa-solid fa-camera"></i> 사진/파일 추가<input type="file" accept="image/*" onchange="handleTempInquiryPhotoUpload(event)" class="hidden"></label><div class="flex items-center gap-2"><span class="text-[10px] text-slate-400">첨부됨: ${tempInquiryPhotos.length}장</span><button onclick="addInquiryRecord()" class="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg text-xs flex-shrink-0 whitespace-nowrap">입력</button></div></div>${tempInquiryPhotos.length > 0 ? `<div class="flex flex-wrap gap-1.5 pt-1">${tempInquiryPhotos.map((p, idx) => `<div class="relative w-12 h-12 rounded-lg overflow-hidden border border-slate-200"><img src="${p.dataUrl}" onclick="openPhotoLightbox('${p.dataUrl}', '${p.uploadedAt}')" class="w-full h-full object-cover cursor-pointer"><button onclick="removeTempInquiryPhoto(${idx})" class="absolute top-0.5 right-0.5 w-4 h-4 bg-black/70 text-white rounded-full text-[9px] flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button></div>`).join('')}</div>` : ''}</div><div class="space-y-1.5"><div class="text-[11px] font-bold text-slate-600 px-1">문의 내역 (번호당 1건 · 클릭 시 이전 내역 팝업)</div>${uniqueInquiries.length === 0 ? `<p class="text-center text-slate-400 py-2">등록된 문의 내역이 없습니다.</p>` : `<div class="space-y-1.5">${uniqueInquiries.map(({ latest: item, count }) => { let stBadge = 'bg-sky-100 text-sky-800'; if (item.status === '중지') stBadge = 'bg-amber-100 text-amber-800'; if (item.status === '완료') stBadge = 'bg-emerald-100 text-emerald-800'; return `<div onclick="openInquiryHistoryPopup('${item.phone}')" class="p-2.5 bg-white border border-slate-200 rounded-xl space-y-1 cursor-pointer hover:bg-sky-50/40 transition"><div class="flex items-center justify-between gap-2"><div class="min-w-0 truncate"><span class="font-bold text-slate-800">${item.name || '문의자'}</span><span class="font-mono text-[10px] text-slate-500 ml-1">${item.phone}</span>${count > 1 ? `<span class="text-[10px] text-indigo-600 font-bold ml-1">(${count}건)</span>` : ''}</div><div class="flex items-center gap-1.5 flex-shrink-0"><span class="font-mono text-[10px] text-slate-400">${item.date}</span><button onclick="event.stopPropagation(); cycleInquiryStatus('${item.id}')" class="px-2 py-0.5 rounded font-bold text-[10px] ${stBadge}">${item.status}</button></div></div>${item.content ? `<p class="text-[11px] text-slate-600 truncate">${item.content}</p>` : ''}</div>`; }).join('')}</div>`}</div></div>` : ''}
+                        ${nonMemberAccordions.inquiry ? `<div class="p-3 space-y-2.5 border-t border-slate-100 text-xs"><div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200 space-y-2"><div class="flex items-center gap-1.5 w-full"><input type="text" id="inq-name" placeholder="이름" class="w-20 flex-shrink-0 px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs"><input type="text" id="inq-phone" placeholder="핸드폰 번호" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'')" class="flex-1 min-w-0 px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono"><button onclick="lookupInquiryByPhone()" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-800 text-white font-semibold rounded-lg text-xs flex-shrink-0 whitespace-nowrap">조회</button></div><input type="text" id="inq-content" placeholder="문의 내용 메모" class="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs"><div class="flex items-center justify-between gap-2"><label class="px-2.5 py-1 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-semibold rounded-lg text-[11px] cursor-pointer inline-flex items-center gap-1"><i class="fa-solid fa-camera"></i> 사진/파일 추가<input type="file" accept="image/*" onchange="handleTempInquiryPhotoUpload(event)" class="hidden"></label><div class="flex items-center gap-2"><span class="text-[10px] text-slate-400">첨부됨: ${tempInquiryPhotos.length}장</span><button onclick="addInquiryRecord()" class="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg text-xs flex-shrink-0 whitespace-nowrap">입력</button></div></div>${tempInquiryPhotos.length > 0 ? `<div class="flex flex-wrap gap-1.5 pt-1">${tempInquiryPhotos.map((p, idx) => `<div class="relative w-12 h-12 rounded-lg overflow-hidden border border-slate-200"><img src="${p.dataUrl}" onclick="openPhotoLightbox('${p.dataUrl}', '${p.uploadedAt}')" class="w-full h-full object-cover cursor-pointer"><button onclick="removeTempInquiryPhoto(${idx})" class="absolute top-0.5 right-0.5 w-4 h-4 bg-black/70 text-white rounded-full text-[9px] flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button></div>`).join('')}</div>` : ''}</div><div class="space-y-1.5"><div class="text-[11px] font-bold text-slate-600 px-1">문의 내역 (번호당 1건 · 클릭 시 이전 내역 팝업)</div>${uniqueInquiries.length === 0 ? `<p class="text-center text-slate-400 py-2">등록된 문의 내역이 없습니다.</p>` : `<div class="space-y-1.5">${uniqueInquiries.map(({ latest: item, count }) => { let stBadge = 'bg-sky-100 text-sky-800'; if (item.status === '중지') stBadge = 'bg-amber-100 text-amber-800'; if (item.status === '완료') stBadge = 'bg-emerald-100 text-emerald-800'; return `<div onclick="openInquiryHistoryPopup('${item.phone}')" class="p-2.5 bg-white border border-slate-200 rounded-xl space-y-1 cursor-pointer hover:bg-sky-50/40 transition"><div class="flex items-center justify-between gap-2"><div class="min-w-0 truncate"><span class="font-bold text-slate-800">${item.name || '문의자'}</span><span class="font-mono text-[10px] text-slate-500 ml-1">${formatPhone(item.phone)}</span>${count > 1 ? `<span class="text-[10px] text-indigo-600 font-bold ml-1">(${count}건)</span>` : ''}</div><div class="flex items-center gap-1.5 flex-shrink-0"><span class="font-mono text-[10px] text-slate-400">${item.date}</span><button onclick="event.stopPropagation(); cycleInquiryStatus('${item.id}')" class="px-2 py-0.5 rounded font-bold text-[10px] ${stBadge}">${item.status}</button></div></div>${item.content ? `<p class="text-[11px] text-slate-600 truncate">${item.content}</p>` : ''}</div>`; }).join('')}</div>`}</div></div>` : ''}
                     </div>
                     <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
                         <button onclick="toggleNonMemberSection('pending')" class="w-full px-3.5 py-2.5 bg-amber-50/70 flex items-center justify-between text-xs font-bold text-amber-900"><span><i class="fa-solid fa-hourglass-half mr-1.5 text-amber-600"></i>가입대기 (${pendingUsers.length}명)</span><i class="fa-solid ${nonMemberAccordions.pending ? 'fa-chevron-up' : 'fa-chevron-down'} text-slate-400"></i></button>
-                        ${nonMemberAccordions.pending ? `<div class="p-3 border-t border-slate-100 text-xs">${pendingUsers.length === 0 ? `<p class="text-center text-slate-400 py-2">가입 대기중인 신청자가 없습니다.</p>` : `<div class="overflow-x-auto"><table class="w-full text-left border-collapse text-xs"><thead><tr class="bg-slate-50 border-b border-slate-100 text-slate-600 whitespace-nowrap-cell"><th class="p-2">이름</th><th class="p-2">번호</th><th class="p-2">신청일</th><th class="p-2 text-center">처리</th></tr></thead><tbody class="divide-y divide-slate-100">${pendingUsers.map(u => `<tr><td class="p-2 font-bold text-slate-800 whitespace-nowrap-cell">${u.name}</td><td class="p-2 font-mono text-slate-600 whitespace-nowrap-cell">${u.phone}</td><td class="p-2 font-mono text-[10px] text-slate-500 whitespace-nowrap-cell">${u.joinDate}</td><td class="p-2 text-center whitespace-nowrap-cell space-x-1"><button onclick="approveUser('${u.phone}')" class="px-2 py-0.5 bg-emerald-600 text-white rounded text-[10px] font-semibold">승인</button><button onclick="rejectPendingUser('${u.phone}')" class="px-2 py-0.5 bg-rose-500 text-white rounded text-[10px] font-semibold">거부</button></td></tr>`).join('')}</tbody></table></div>`}</div>` : ''}
+                        ${nonMemberAccordions.pending ? `<div class="p-3 border-t border-slate-100 text-xs">${pendingUsers.length === 0 ? `<p class="text-center text-slate-400 py-2">가입 대기중인 신청자가 없습니다.</p>` : `<div class="overflow-x-auto"><table class="w-full text-left border-collapse text-xs"><thead><tr class="bg-slate-50 border-b border-slate-100 text-slate-600 whitespace-nowrap-cell"><th class="p-2">이름</th><th class="p-2">번호</th><th class="p-2">신청일</th><th class="p-2 text-center">처리</th></tr></thead><tbody class="divide-y divide-slate-100">${pendingUsers.map(u => `<tr><td class="p-2 font-bold text-slate-800 whitespace-nowrap-cell">${u.name}</td><td class="p-2 font-mono text-slate-600 whitespace-nowrap-cell">${formatPhone(u.phone)}</td><td class="p-2 font-mono text-[10px] text-slate-500 whitespace-nowrap-cell">${u.joinDate}</td><td class="p-2 text-center whitespace-nowrap-cell space-x-1"><button onclick="approveUser('${u.phone}')" class="px-2 py-0.5 bg-emerald-600 text-white rounded text-[10px] font-semibold">승인</button><button onclick="rejectPendingUser('${u.phone}')" class="px-2 py-0.5 bg-rose-500 text-white rounded text-[10px] font-semibold">거부</button></td></tr>`).join('')}</tbody></table></div>`}</div>` : ''}
                     </div>
                     <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
                         <button onclick="toggleNonMemberSection('rejected')" class="w-full px-3.5 py-2.5 bg-rose-50/70 flex items-center justify-between text-xs font-bold text-rose-900"><span><i class="fa-solid fa-user-slash mr-1.5 text-rose-600"></i>가입거부 / 가입불가 (거부 ${rejected.length} · 불가 ${blocked.length})</span><i class="fa-solid ${nonMemberAccordions.rejected ? 'fa-chevron-up' : 'fa-chevron-down'} text-slate-400"></i></button>
-                        ${nonMemberAccordions.rejected ? `<div class="p-3 border-t border-slate-100 text-xs space-y-3"><div class="flex items-center justify-between"><span class="font-bold text-rose-800">가입불가 번호 (해당 번호 가입 차단)</span><button onclick="openAddBlockedPhoneModal()" class="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white font-semibold rounded-lg text-[10px]">+ 가입불가 번호 등록</button></div>${blocked.length === 0 ? `<p class="text-center text-slate-400 py-1 bg-slate-50 rounded-lg">등록된 가입불가 번호가 없습니다.</p>` : `<div class="space-y-1">${blocked.map((b, idx) => `<div class="flex items-center justify-between bg-rose-50/50 border border-rose-100 px-2.5 py-1.5 rounded-lg gap-2"><div class="min-w-0 truncate"><span class="font-bold text-slate-800">${b.name || '미입력'}</span><span class="font-mono text-slate-600 ml-1">${b.phone}</span>${b.memo ? `<span class="text-[10px] text-rose-700 ml-1">(${b.memo})</span>` : ''}</div><button onclick="removeBlockedPhone(${idx})" class="text-[10px] text-rose-600 hover:underline flex-shrink-0">해제</button></div>`).join('')}</div>`}<div class="pt-2 border-t border-slate-100 space-y-1.5"><span class="font-bold text-slate-700 block">가입거부 이력</span>${rejected.length === 0 ? `<p class="text-center text-slate-400 py-2">가입 거부 내역이 없습니다.</p>` : `<div class="overflow-x-auto"><table class="w-full text-left border-collapse text-xs"><thead><tr class="bg-slate-50 border-b border-slate-100 text-slate-600 whitespace-nowrap-cell"><th class="p-2">이름</th><th class="p-2">번호</th><th class="p-2">처리일자</th><th class="p-2 text-center">상세</th></tr></thead><tbody class="divide-y divide-slate-100">${rejected.map((r, idx) => `<tr><td class="p-2 font-bold text-slate-800 whitespace-nowrap-cell">${r.name}</td><td class="p-2 font-mono text-slate-600 whitespace-nowrap-cell">${r.phone}</td><td class="p-2 font-mono text-[10px] text-slate-500 whitespace-nowrap-cell">${r.rejectedDate || '-'}</td><td class="p-2 text-center whitespace-nowrap-cell"><button onclick="openRejectedDetailModal(${idx})" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded text-[10px]">상세</button></td></tr>`).join('')}</tbody></table></div>`}</div></div>` : ''}
+                        ${nonMemberAccordions.rejected ? `<div class="p-3 border-t border-slate-100 text-xs space-y-3"><div class="flex items-center justify-between"><span class="font-bold text-rose-800">가입불가 번호 (해당 번호 가입 차단)</span><button onclick="openAddBlockedPhoneModal()" class="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white font-semibold rounded-lg text-[10px]">+ 가입불가 번호 등록</button></div>${blocked.length === 0 ? `<p class="text-center text-slate-400 py-1 bg-slate-50 rounded-lg">등록된 가입불가 번호가 없습니다.</p>` : `<div class="space-y-1">${blocked.map((b, idx) => `<div class="flex items-center justify-between bg-rose-50/50 border border-rose-100 px-2.5 py-1.5 rounded-lg gap-2"><div class="min-w-0 truncate"><span class="font-bold text-slate-800">${b.name || '미입력'}</span><span class="font-mono text-slate-600 ml-1">${formatPhone(b.phone)}</span>${b.memo ? `<span class="text-[10px] text-rose-700 ml-1">(${b.memo})</span>` : ''}</div><button onclick="removeBlockedPhone(${idx})" class="text-[10px] text-rose-600 hover:underline flex-shrink-0">해제</button></div>`).join('')}</div>`}<div class="pt-2 border-t border-slate-100 space-y-1.5"><span class="font-bold text-slate-700 block">가입거부 이력</span>${rejected.length === 0 ? `<p class="text-center text-slate-400 py-2">가입 거부 내역이 없습니다.</p>` : `<div class="overflow-x-auto"><table class="w-full text-left border-collapse text-xs"><thead><tr class="bg-slate-50 border-b border-slate-100 text-slate-600 whitespace-nowrap-cell"><th class="p-2">이름</th><th class="p-2">번호</th><th class="p-2">처리일자</th><th class="p-2 text-center">상세</th></tr></thead><tbody class="divide-y divide-slate-100">${rejected.map((r, idx) => `<tr><td class="p-2 font-bold text-slate-800 whitespace-nowrap-cell">${r.name}</td><td class="p-2 font-mono text-slate-600 whitespace-nowrap-cell">${formatPhone(r.phone)}</td><td class="p-2 font-mono text-[10px] text-slate-500 whitespace-nowrap-cell">${r.rejectedDate || '-'}</td><td class="p-2 text-center whitespace-nowrap-cell"><button onclick="openRejectedDetailModal(${idx})" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded text-[10px]">상세</button></td></tr>`).join('')}</tbody></table></div>`}</div></div>` : ''}
                     </div>
                     <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
                         <button onclick="toggleNonMemberSection('dormant')" class="w-full px-3.5 py-2.5 bg-slate-100 flex items-center justify-between text-xs font-bold text-slate-800"><span><i class="fa-solid fa-bed mr-1.5 text-slate-500"></i>휴면회원 (${dormant.length}명)</span><i class="fa-solid ${nonMemberAccordions.dormant ? 'fa-chevron-up' : 'fa-chevron-down'} text-slate-400"></i></button>
-                        ${nonMemberAccordions.dormant ? `<div class="p-3 border-t border-slate-100 text-xs">${dormant.length === 0 ? `<p class="text-center text-slate-400 py-2">휴면 회원이 없습니다.</p>` : `<div class="overflow-x-auto"><table class="w-full text-left border-collapse text-xs"><thead><tr class="bg-slate-50 border-b border-slate-100 text-slate-600 whitespace-nowrap-cell"><th class="p-2">이름</th><th class="p-2">번호</th><th class="p-2">회원번호</th><th class="p-2 text-center">관리</th></tr></thead><tbody class="divide-y divide-slate-100">${dormant.map((d, idx) => `<tr><td class="p-2 font-bold text-slate-800 whitespace-nowrap-cell">${d.name}</td><td class="p-2 font-mono text-slate-600 whitespace-nowrap-cell">${d.phone}</td><td class="p-2 font-mono text-indigo-600 whitespace-nowrap-cell">${d.id}</td><td class="p-2 text-center whitespace-nowrap-cell space-x-1"><button onclick="confirmRestoreDormant(${idx})" class="px-2 py-0.5 bg-indigo-600 text-white rounded text-[10px] font-semibold">복원</button><button onclick="confirmDeleteDormant(${idx})" class="px-2 py-0.5 bg-rose-600 text-white rounded text-[10px] font-semibold">삭제</button></td></tr>`).join('')}</tbody></table></div>`}</div>` : ''}
+                        ${nonMemberAccordions.dormant ? `<div class="p-3 border-t border-slate-100 text-xs">${dormant.length === 0 ? `<p class="text-center text-slate-400 py-2">휴면 회원이 없습니다.</p>` : `<div class="overflow-x-auto"><table class="w-full text-left border-collapse text-xs"><thead><tr class="bg-slate-50 border-b border-slate-100 text-slate-600 whitespace-nowrap-cell"><th class="p-2">이름</th><th class="p-2">번호</th><th class="p-2">회원번호</th><th class="p-2 text-center">관리</th></tr></thead><tbody class="divide-y divide-slate-100">${dormant.map((d, idx) => `<tr><td class="p-2 font-bold text-slate-800 whitespace-nowrap-cell">${d.name}</td><td class="p-2 font-mono text-slate-600 whitespace-nowrap-cell">${formatPhone(d.phone)}</td><td class="p-2 font-mono text-indigo-600 whitespace-nowrap-cell">${d.id}</td><td class="p-2 text-center whitespace-nowrap-cell space-x-1"><button onclick="confirmRestoreDormant(${idx})" class="px-2 py-0.5 bg-indigo-600 text-white rounded text-[10px] font-semibold">복원</button><button onclick="confirmDeleteDormant(${idx})" class="px-2 py-0.5 bg-rose-600 text-white rounded text-[10px] font-semibold">삭제</button></td></tr>`).join('')}</tbody></table></div>`}</div>` : ''}
                     </div>
                 </div>
             `;
@@ -2618,11 +2963,11 @@
         }
         function submitBlockedPhone() {
             const name = (document.getElementById('block-name-in')?.value || '').trim();
-            const phone = (document.getElementById('block-phone-in')?.value || '').trim();
+            const phone = cleanPhone(document.getElementById('block-phone-in')?.value || '');
             const memo = (document.getElementById('block-memo-in')?.value || '').trim();
             if (!phone) return showModal('입력 필요', '차단할 핸드폰 번호를 입력해주세요.');
             if (!appState.blockedPhones) appState.blockedPhones = [];
-            if (appState.blockedPhones.some(b => b.phone === phone)) return showModal('중복 안내', '이미 가입불가 목록에 등록된 번호입니다.');
+            if (appState.blockedPhones.some(b => cleanPhone(b.phone) === phone)) return showModal('중복 안내', '이미 가입불가 목록에 등록된 번호입니다.');
             appState.blockedPhones.unshift({ name, phone, memo, date: getCurrentBaseDateStr() });
             saveState(); closeModal(); render();
         }
@@ -2632,7 +2977,7 @@
             if (!r) return;
             document.getElementById('modal-title').innerText = '가입거부 상세 정보';
             document.getElementById('modal-icon').innerHTML = `<i class="fa-solid fa-user-slash"></i>`;
-            document.getElementById('modal-message').innerHTML = `<div class="text-left space-y-2 text-xs"><div class="bg-slate-50 p-2.5 rounded-xl space-y-1 border border-slate-100"><div><strong>이름:</strong> ${r.name}</div><div><strong>번호:</strong> <span class="font-mono">${r.phone}</span></div><div><strong>가입요청일:</strong> <span class="font-mono">${r.joinRequestDate || '-'}</span></div><div><strong>처리일자:</strong> <span class="font-mono">${r.rejectedDate || '-'}</span></div></div><div><label class="block text-[11px] font-bold text-slate-700 mb-1">메모</label><textarea id="rejected-detail-memo" rows="3" placeholder="메모를 입력하세요" class="w-full p-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-indigo-600">${r.reason || ''}</textarea></div></div>`;
+            document.getElementById('modal-message').innerHTML = `<div class="text-left space-y-2 text-xs"><div class="bg-slate-50 p-2.5 rounded-xl space-y-1 border border-slate-100"><div><strong>이름:</strong> ${r.name}</div><div><strong>번호:</strong> <span class="font-mono">${formatPhone(r.phone)}</span></div><div><strong>가입요청일:</strong> <span class="font-mono">${r.joinRequestDate || '-'}</span></div><div><strong>처리일자:</strong> <span class="font-mono">${r.rejectedDate || '-'}</span></div></div><div><label class="block text-[11px] font-bold text-slate-700 mb-1">메모</label><textarea id="rejected-detail-memo" rows="3" placeholder="메모를 입력하세요" class="w-full p-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-indigo-600">${r.reason || ''}</textarea></div></div>`;
             document.getElementById('modal-actions').innerHTML = `<button onclick="closeModal()" class="flex-1 py-2 bg-slate-100 text-slate-700 font-medium rounded-xl text-xs">닫기</button><button onclick="saveRejectedDetailMemo(${idx})" class="flex-1 py-2 bg-indigo-600 text-white font-medium rounded-xl text-xs">저장</button>`;
             document.getElementById('custom-modal').classList.remove('hidden');
         }
@@ -2643,7 +2988,7 @@
         }
         function addInquiryRecord() {
             const name = document.getElementById('inq-name').value.trim();
-            const phone = document.getElementById('inq-phone').value.trim();
+            const phone = cleanPhone(document.getElementById('inq-phone').value);
             const content = document.getElementById('inq-content').value.trim();
             if (!phone) return showModal('입력 필요', '핸드폰 번호를 입력해주세요.');
             if (!appState.inquiries) appState.inquiries = [];
@@ -2688,8 +3033,16 @@
         function confirmDeleteDormant(idx) {
             const target = appState.dormantUsers[idx];
             if (!target) return;
-            showModal('영구 삭제 확인', `[${target.name}] 휴면회원 데이터를 영구 삭제하시겠습니까?`, 'fa-solid fa-trash', () => {
-                appState.dormantUsers.splice(idx, 1); saveState(); render();
+            showModal('삭제 확인', `[${target.name}] 휴면회원 데이터를 삭제 처리하시겠습니까?\n(데이터관리자 삭제회원 목록에 기록이 남습니다.)`, 'fa-solid fa-trash', () => {
+                if (!appState.deletedUsers) appState.deletedUsers = [];
+                appState.deletedUsers.unshift({
+                    ...target,
+                    deletedDate: getCurrentBaseDateStr(),
+                    lastEnrolled: getMemberLastRegisteredYearMonth(target.id || target.name)
+                });
+                appState.dormantUsers.splice(idx, 1);
+                saveState();
+                render();
             });
         }
 
@@ -2699,6 +3052,7 @@
             const photos = user.photos || [];
             const parentUser = user.parentMemberId ? getUserById(user.parentMemberId) : null;
             const linkedCrew = Array.isArray(user.linkedMemberIds) ? user.linkedMemberIds.map(id => getUserById(id)).filter(Boolean) : [];
+            const callPhone = cleanPhone(user.phone || (parentUser ? parentUser.phone : ''));
             return `
                 <div class="max-w-lg mx-auto w-full space-y-3">
                     <div class="flex items-center justify-between">
@@ -2717,7 +3071,10 @@
                             </div>
                             <div>
                                 <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">연락처</label>
-                                <input type="text" id="detail-member-phone" value="${user.phone}" placeholder="${getLeaderPhonePlaceholder(user)}" inputmode="numeric" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono focus:outline-none focus:border-indigo-600">
+                                <div class="flex items-center gap-1.5">
+                                    <input type="text" id="detail-member-phone" value="${formatPhone(user.phone)}" placeholder="${getLeaderPhonePlaceholder(user)}" inputmode="numeric" class="flex-1 min-w-0 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono focus:outline-none focus:border-indigo-600">
+                                    ${callPhone ? `<a href="tel:${callPhone}" title="전화걸기" class="w-8 h-8 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border border-emerald-200 flex items-center justify-center flex-shrink-0 transition"><i class="fa-solid fa-phone text-xs"></i></a>` : ''}
+                                </div>
                             </div>
                         </div>
                         <div class="flex items-center justify-between text-[11px] px-2.5 py-1.5 bg-slate-50 rounded-lg border border-slate-100"><span class="font-semibold text-slate-500">가입일</span><span class="font-mono font-bold text-slate-800">${user.joinDate || '-'}</span></div>
@@ -2770,40 +3127,168 @@
         }
         function closePhotoLightbox() { document.getElementById('photo-lightbox-modal').classList.add('hidden'); }
         function approvePasswordResetByAdmin(phone) {
-            appState.passwordResetRequests[phone] = 'approved';
+            appState.passwordResetRequests[cleanPhone(phone)] = 'approved';
             saveState(); render();
             showModal('승인 완료', '해당 회원의 비밀번호 재설정을 승인했습니다.');
         }
 
         function renderAdminMemberAddPage() {
-            return `<div class="max-w-md mx-auto w-full space-y-3"><div class="flex items-center justify-between"><button onclick="setAdminTab('members')" class="text-xs font-medium text-slate-500 hover:text-slate-800"><i class="fa-solid fa-arrow-left mr-1"></i> 회원 목록으로</button><h2 class="text-sm font-bold text-slate-900">사전 회원 등록</h2><div></div></div><form onsubmit="handleAdminAddMember(event)" class="bg-white p-4 rounded-2xl shadow-2xs border border-slate-100 space-y-3"><div><label class="block text-xs font-semibold text-slate-700 mb-1">이름</label><input type="text" id="add-member-name" placeholder="회원 이름" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-indigo-600"></div><div><label class="block text-xs font-semibold text-slate-700 mb-1">핸드폰번호</label><input type="text" id="add-member-phone" placeholder="01012345678" inputmode="numeric" pattern="[0-9]*" oninput="this.value=this.value.replace(/[^0-9]/g,'')" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-indigo-600"></div><button type="submit" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl text-xs shadow-md shadow-indigo-100 transition">추가하기</button></form></div>`;
+            const now = getCurrentBaseDate();
+            const curYM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            const nextDate = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+            const nextYM = `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}`;
+            const { timetable } = getTimetableForMonth(now.getFullYear(), now.getMonth() + 1);
+
+            return `
+                <div class="max-w-md mx-auto w-full space-y-3">
+                    <div class="flex items-center justify-between">
+                        <button onclick="setAdminTab('members')" class="text-xs font-medium text-slate-500 hover:text-slate-800"><i class="fa-solid fa-arrow-left mr-1"></i> 회원 목록으로</button>
+                        <h2 class="text-sm font-bold text-slate-900">사전 회원 등록</h2>
+                        <div></div>
+                    </div>
+                    <form onsubmit="handleAdminAddMember(event)" class="bg-white p-4 rounded-2xl shadow-2xs border border-slate-100 space-y-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">이름</label>
+                            <input type="text" id="add-member-name" placeholder="회원 이름" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-indigo-600">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">핸드폰번호</label>
+                            <input type="text" id="add-member-phone" placeholder="01012345678" inputmode="numeric" pattern="[0-9]*" oninput="this.value=this.value.replace(/[^0-9]/g,'')" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-indigo-600">
+                        </div>
+                        <div class="pt-2 border-t border-slate-100">
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">수강예정 <span class="text-[10px] font-normal text-slate-400">(선택)</span></label>
+                            <select id="add-member-enroll-month" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-indigo-600">
+                                <option value="">선택 안함</option>
+                                <option value="${curYM}">${now.getFullYear()}년 ${now.getMonth() + 1}월</option>
+                                <option value="${nextYM}">${nextDate.getFullYear()}년 ${nextDate.getMonth() + 1}월</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">레슨시간 <span class="text-[10px] font-normal text-slate-400">(선택 · 입력 시 신규 레슨신청 자동 등록)</span></label>
+                            <select id="add-member-lesson-slot" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-indigo-600">
+                                <option value="">선택 안함</option>
+                                ${timetable.slots.map(slot => {
+                                    const h = slot.time.replace('시', '');
+                                    return slot.rows.map(r => `<option value="${h}:${r.range}">${slot.time} ${r.range}</option>`).join('');
+                                }).join('')}
+                            </select>
+                        </div>
+                        <button type="submit" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl text-xs shadow-md shadow-indigo-100 transition">추가하기</button>
+                    </form>
+                </div>
+            `;
         }
         function handleAdminAddMember(event) {
             event.preventDefault();
             const name = document.getElementById('add-member-name').value.trim();
-            const phone = document.getElementById('add-member-phone').value.trim();
-            if (appState.users.some(u => u.phone === phone)) return showModal('등록 실패', '이미 등록되거나 가입된 핸드폰 번호입니다.');
-            const maxNum = appState.users.reduce((max, u) => (u.id && u.id.startsWith('M')) ? Math.max(max, parseInt(u.id.substring(1), 10)) : max, 0);
-            appState.users.push({ id: 'M' + String(maxNum + 1).padStart(3, '0'), phone, name, password: '', role: 'member', status: 'approved', joinDate: getCurrentBaseDateStr(), memo: '관리자 사전 등록 회원', photos: [], preRegistered: true });
+            const phone = cleanPhone(document.getElementById('add-member-phone').value);
+            const enrollMonth = document.getElementById('add-member-enroll-month')?.value || '';
+            const lessonSlot = document.getElementById('add-member-lesson-slot')?.value || '';
+
+            if (appState.users.some(u => cleanPhone(u.phone) === phone)) return showModal('등록 실패', '이미 등록되거나 가입된 핸드폰 번호입니다.');
+            const newId = generateNextMemberId();
+            appState.users.push({ id: newId, phone, name, password: '', role: 'member', status: 'approved', joinDate: getCurrentBaseDateStr(), memo: '관리자 사전 등록 회원', photos: [], preRegistered: true });
+
+            if (enrollMonth) {
+                if (!appState.nextMonthEnrollment) appState.nextMonthEnrollment = {};
+                if (!appState.nextMonthEnrollment[enrollMonth]) appState.nextMonthEnrollment[enrollMonth] = {};
+                appState.nextMonthEnrollment[enrollMonth][newId] = 'enroll';
+            }
+
+            if (lessonSlot) {
+                const reqTime = new Date().toISOString().replace('T', ' ').substring(0, 16);
+                appState.changeRequests.unshift({
+                    id: 'R' + Date.now(),
+                    userId: newId,
+                    phone,
+                    name,
+                    requestDate: reqTime,
+                    content: `희망시간 ${lessonSlot} / 사유: 관리자 회원추가 시 신규 등록`,
+                    status: '미응답',
+                    comment: '',
+                    isNewApplication: true,
+                    logs: [{ date: reqTime, status: '미응답', comment: '관리자 신규 레슨 신청 등록' }]
+                });
+            }
+
             saveState();
-            showModal('등록 완료', `${name} 회원이 사전 등록되었습니다.`, 'fa-solid fa-circle-check', () => setAdminTab('members'));
+            showModal('등록 완료', `${name} 회원이 사전 등록되었습니다.${enrollMonth ? `\n(${enrollMonth} 수강여부에 등록됨)` : ''}${lessonSlot ? `\n(신규 레슨신청 ${lessonSlot} 자동 등록됨)` : ''}`, 'fa-solid fa-circle-check', () => setAdminTab('members'));
+        }
+
+        function toggleAttendanceHistoryMore() {
+            attendanceHistoryShowAll = !attendanceHistoryShowAll;
+            render();
         }
 
         function renderMemberAttendanceViewPage() {
             const targetPhone = appState.selectedAttendanceMemberPhone || (appState.currentUser ? appState.currentUser.phone : null);
             const user = appState.users.find(u => u.phone === targetPhone);
             if (!user) return `<div>회원 정보를 불러올 수 없습니다.</div>`;
-            const joinDate = new Date(user.joinDate || '2026-01-01');
-            const today = getCurrentBaseDate();
-            const saturdays = [];
-            let curr = new Date(joinDate);
-            while (curr.getDay() !== 6) curr.setDate(curr.getDate() + 1);
-            while (curr <= today || saturdays.length < 5) {
-                saturdays.push(`${curr.getFullYear()}-${String(curr.getMonth() + 1).padStart(2, '0')}-${String(curr.getDate()).padStart(2, '0')}`);
-                curr.setDate(curr.getDate() + 7);
-                if (saturdays.length > 20) break;
-            }
-            return `<div class="max-w-md mx-auto w-full space-y-3"><div class="flex items-center justify-between"><button onclick="${appState.currentUser.role === 'admin' ? "setAdminTab('member_detail')" : "goHome()"}" class="text-xs font-medium text-slate-500 hover:text-slate-800"><i class="fa-solid fa-arrow-left mr-1"></i> 돌아가기</button><h2 class="text-sm font-bold text-slate-900">${user.name} 회원 참석 내역</h2><div></div></div><div class="bg-white rounded-2xl p-3.5 shadow-2xs border border-slate-100 space-y-2.5"><div class="p-2.5 bg-slate-50 rounded-xl text-xs flex justify-between items-center"><span class="font-bold text-slate-800">${user.name} (${user.phone})</span><span class="text-slate-500 text-[11px]">가입일: ${user.joinDate}</span></div><div class="overflow-x-auto"><table class="w-full text-center border-collapse text-xs"><thead><tr class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200"><th class="p-2">토요일 날짜</th><th class="p-2">상태</th></tr></thead><tbody class="divide-y divide-slate-100">${saturdays.map(dateStr => { const yearMonth = dateStr.substring(0, 7); const monthData = appState.monthlySchedule[yearMonth]; const isOffDay = monthData && monthData.dates && monthData.dates[dateStr] === 'off'; const rec = appState.attendanceRecords[dateStr] || {}; const userAtt = rec[user.id] || rec[user.phone]; let statusLabel = '미응답', statusBadge = 'bg-slate-100 text-slate-500'; if (isOffDay) { statusLabel = '휴강'; statusBadge = 'bg-rose-100 text-rose-800 font-bold'; } else if (userAtt === 'attending') { statusLabel = '참석'; statusBadge = 'bg-emerald-100 text-emerald-800 font-bold'; } else if (userAtt === 'absent') { statusLabel = '불참'; statusBadge = 'bg-amber-100 text-amber-800 font-bold'; } return `<tr><td class="p-2 font-mono text-slate-700 font-medium">${dateStr}</td><td class="p-2"><span class="px-2.5 py-0.5 rounded-full text-xs ${statusBadge}">${statusLabel}</span></td></tr>`; }).join('')}</tbody></table></div></div></div>`;
+
+            const todayStr = getThisSaturdayStr();
+            const candidateDates = new Set();
+
+            // 1) 출석 기록이 있는 날짜 중 해당 회원이 그 달에 수강(시간표 배정)했던 날짜
+            Object.keys(appState.attendanceRecords || {}).forEach(ds => {
+                if (isMemberAssignedInMonth(user.name, ds.substring(0, 7))) candidateDates.add(ds);
+            });
+            // 2) 시간표에 등록된 월의 모든 토요일 (오늘 토요일 이하)
+            Object.keys(appState.monthlyTimetables || {}).forEach(ym => {
+                if (!isMemberAssignedInMonth(user.name, ym)) return;
+                const [y, m] = ym.split('-').map(Number);
+                const totalDays = new Date(y, m, 0).getDate();
+                for (let d = 1; d <= totalDays; d++) {
+                    if (new Date(y, m - 1, d).getDay() === 6) {
+                        const ds = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                        if (ds <= todayStr) candidateDates.add(ds);
+                    }
+                }
+            });
+
+            const allSaturdays = Array.from(candidateDates).sort().reverse();
+            const visibleSaturdays = attendanceHistoryShowAll ? allSaturdays : allSaturdays.slice(0, 10);
+
+            return `
+                <div class="max-w-md mx-auto w-full space-y-3">
+                    <div class="flex items-center justify-between">
+                        <button onclick="${appState.currentUser.role === 'admin' ? "setAdminTab('member_detail')" : "goHome()"}" class="text-xs font-medium text-slate-500 hover:text-slate-800"><i class="fa-solid fa-arrow-left mr-1"></i> 돌아가기</button>
+                        <h2 class="text-sm font-bold text-slate-900">${user.name} 회원 참석 내역</h2>
+                        <div></div>
+                    </div>
+                    <div class="bg-white rounded-2xl p-3.5 shadow-2xs border border-slate-100 space-y-2.5">
+                        <div class="p-2.5 bg-slate-50 rounded-xl text-xs flex justify-between items-center">
+                            <span class="font-bold text-slate-800">${user.name} (${formatPhone(user.phone)})</span>
+                            <span class="text-slate-500 text-[11px]">수강 기록 ${allSaturdays.length}회</span>
+                        </div>
+                        ${allSaturdays.length === 0 ? `<p class="text-xs text-slate-400 text-center py-6">수강 내역이 없습니다.</p>` : `
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-center border-collapse text-xs">
+                                    <thead><tr class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200"><th class="p-2">토요일 날짜</th><th class="p-2">상태</th></tr></thead>
+                                    <tbody class="divide-y divide-slate-100">
+                                        ${visibleSaturdays.map(dateStr => {
+                                            const yearMonth = dateStr.substring(0, 7);
+                                            const monthData = appState.monthlySchedule[yearMonth];
+                                            const isOffDay = Boolean(HOLIDAYS_DB[dateStr]) || (monthData && monthData.dates && monthData.dates[dateStr] === 'off');
+                                            const rec = appState.attendanceRecords[dateStr] || {};
+                                            const userAtt = rec[user.id] || rec[user.phone];
+                                            let statusLabel = '미응답', statusBadge = 'bg-slate-100 text-slate-500';
+                                            if (isOffDay) { statusLabel = '휴강'; statusBadge = 'bg-rose-100 text-rose-800 font-bold'; }
+                                            else if (userAtt === 'attending') { statusLabel = '참석'; statusBadge = 'bg-emerald-100 text-emerald-800 font-bold'; }
+                                            else if (userAtt === 'absent') { statusLabel = '불참'; statusBadge = 'bg-amber-100 text-amber-800 font-bold'; }
+                                            return `<tr><td class="p-2 font-mono text-slate-700 font-medium">${dateStr}</td><td class="p-2"><span class="px-2.5 py-0.5 rounded-full text-xs ${statusBadge}">${statusLabel}</span></td></tr>`;
+                                        }).join('')}
+                                    </tbody>
+                                </table>
+                            </div>
+                            ${allSaturdays.length > 10 ? `
+                                <button onclick="toggleAttendanceHistoryMore()" class="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs transition">
+                                    ${attendanceHistoryShowAll ? '접기' : `더보기 (전체 ${allSaturdays.length}건)`}
+                                </button>
+                            ` : ''}
+                        `}
+                    </div>
+                </div>
+            `;
         }
 
         function renderRealCalendarHTML(year, month, datesMap = {}, isEditable = false, compact = false) {
@@ -2828,7 +3313,7 @@
 
         function handleLogin(event) {
             event.preventDefault();
-            const phoneInput = document.getElementById('login-phone').value.trim();
+            const phoneInput = cleanPhone(document.getElementById('login-phone').value);
             const pwInput = document.getElementById('login-password').value.trim();
             if (phoneInput === '0000' && pwInput === '0000') {
                 appState.currentUser = { id: 'DATA', phone: '0000', name: '데이터관리자', role: 'data', status: 'approved' };
@@ -2842,7 +3327,7 @@
                     resetDateStateToCurrent(); saveState(); render(); checkAndAlertUnpaidThisMonth(testMember); return;
                 }
             }
-            const found = appState.users.find(u => u.phone === phoneInput || (u.role === 'admin' && phoneInput === '1234'));
+            const found = appState.users.find(u => cleanPhone(u.phone) === phoneInput || (u.role === 'admin' && phoneInput === '1234'));
             if (!found) return showModal('로그인 실패', '등록되지 않은 핸드폰 번호 또는 관리자 ID입니다.', 'fa-solid fa-circle-exclamation');
             if (found.password !== pwInput) return showModal('로그인 실패', '비밀번호가 올바르지 않습니다.', 'fa-solid fa-circle-exclamation');
             if (found.status !== 'approved' && found.role !== 'admin') return showModal('로그인 제한', '관리자 가입 승인 후 로그인 가능합니다.', 'fa-solid fa-triangle-exclamation');
@@ -2855,15 +3340,15 @@
         function handleSignup(event) {
             event.preventDefault();
             const inputName = document.getElementById('signup-name').value.trim();
-            const phone = document.getElementById('signup-phone').value.trim();
+            const phone = cleanPhone(document.getElementById('signup-phone').value);
             const password = document.getElementById('signup-password').value.trim();
             const passwordConfirm = document.getElementById('signup-password-confirm').value.trim();
             if (password.length < 4 || password.length > 12) return showModal('입력 오류', '비밀번호는 4자리 이상 12자리 이하만 가능합니다.');
             if (password !== passwordConfirm) return showModal('비밀번호 불일치', '비밀번호가 일치하지 않습니다.');
-            if ((appState.blockedPhones || []).some(b => b.phone === phone)) {
+            if ((appState.blockedPhones || []).some(b => cleanPhone(b.phone) === phone)) {
                 return showModal('가입 신청 완료', '관리자 가입 승인 후 로그인 가능합니다.', 'fa-solid fa-circle-check', () => { appState.currentView = 'login'; render(); });
             }
-            const existingUser = appState.users.find(u => u.phone === phone);
+            const existingUser = appState.users.find(u => cleanPhone(u.phone) === phone);
             if (existingUser) {
                 if (existingUser.preRegistered) {
                     existingUser.password = password; existingUser.preRegistered = false; existingUser.status = 'approved'; existingUser.joinDate = getCurrentBaseDateStr();
@@ -2939,8 +3424,7 @@
             const user = appState.users.find(u => u.phone === phone);
             if (user) {
                 if (!user.id) {
-                    const maxNum = appState.users.reduce((max, u) => (u.id && u.id.startsWith('M')) ? Math.max(max, parseInt(u.id.substring(1), 10)) : max, 0);
-                    user.id = 'M' + String(maxNum + 1).padStart(3, '0');
+                    user.id = generateNextMemberId();
                 }
                 user.status = 'approved'; user.joinDate = getCurrentBaseDateStr(); saveState(); render();
                 showModal('승인 완료', `${user.name}님의 가입이 승인되어 회원번호(${user.id})가 부여되었습니다.`);
@@ -2955,7 +3439,7 @@
                 const memoIn = document.getElementById('member-memo-input');
                 const pwIn = document.getElementById('detail-member-pw');
                 if (nameIn && nameIn.value.trim()) user.name = nameIn.value.trim();
-                if (phoneIn) user.phone = phoneIn.value.trim();
+                if (phoneIn) user.phone = cleanPhone(phoneIn.value);
                 if (memoIn) user.memo = memoIn.value.trim();
                 if (pwIn && pwIn.value.trim()) user.password = pwIn.value.trim();
                 appState.selectedMemberDetailPhone = user.phone;
@@ -2963,7 +3447,12 @@
                 showModal('저장 완료', '회원 정보가 저장되었습니다.');
             }
         }
-        function goToMemberAttendanceView(phone) { appState.selectedAttendanceMemberPhone = phone; appState.adminTab = (appState.currentUser.role === 'admin') ? 'member_attendance_view' : 'member_history'; render(); }
+        function goToMemberAttendanceView(phone) {
+            attendanceHistoryShowAll = false;
+            appState.selectedAttendanceMemberPhone = phone;
+            appState.adminTab = (appState.currentUser.role === 'admin') ? 'member_attendance_view' : 'member_history';
+            render();
+        }
         function navigateMonth(dir) {
             if (appState.currentUser && appState.currentUser.role !== 'admin' && dir > 0) {
                 const now = getCurrentBaseDate();
