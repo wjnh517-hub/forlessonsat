@@ -1,7 +1,6 @@
 // 필수 패키지: web-push, @netlify/blobs
 // Netlify 환경변수에 VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY 설정 필요
 
-import webpush from 'web-push';
 import { getStore } from '@netlify/blobs';
 
 const STORE_NAME = 'push-subscriptions';
@@ -37,6 +36,8 @@ export default async (req) => {
     }
 
     try {
+        const webpushModule = await import('web-push');
+        const webpush = webpushModule.default || webpushModule;
         webpush.setVapidDetails('mailto:admin@example.com', publicKey, privateKey);
 
         const body = await req.json().catch(() => ({}));
