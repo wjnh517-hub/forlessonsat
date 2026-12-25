@@ -897,7 +897,6 @@
             saveState();
             showModal('전체 저장 완료', '데이터관리자 변경사항이 모두 저장되었습니다.', 'fa-solid fa-circle-check');
         }
-
         function renderDataAdminView() {
             const members = appState.users.filter(u => u.role === 'member');
             const attDates = Object.keys(appState.attendanceRecords || {}).sort().reverse();
@@ -1148,6 +1147,43 @@
             if (!u) return;
             u[field] = val.trim();
             saveState();
+        }
+        function addRegularMemberByDataAdmin() {
+            const name = (document.getElementById('data-add-mem-name')?.value || '').trim();
+            const phone = (document.getElementById('data-add-mem-phone')?.value || '').trim();
+            const password = (document.getElementById('data-add-mem-pw')?.value || '').trim() || '1234';
+            const joinDate = (document.getElementById('data-add-mem-date')?.value || '').trim() || getCurrentBaseDateStr();
+
+            if (!name) return showModal('입력 필요', '추가할 회원의 이름을 입력해 주세요.');
+            if (phone && appState.users.some(u => u.phone === phone)) {
+                return showModal('중복 안내', '이미 등록된 핸드폰 번호입니다.');
+            }
+
+            const maxNum = appState.users.reduce((max, u) => {
+                if (u.id && u.id.startsWith('M')) {
+                    const num = parseInt(u.id.substring(1), 10);
+                    return num > max ? num : max;
+                }
+                return max;
+            }, 0);
+            const newId = 'M' + String(maxNum + 1).padStart(3, '0');
+
+            appState.users.push({
+                id: newId,
+                phone,
+                name,
+                password,
+                role: 'member',
+                status: 'approved',
+                joinDate,
+                memo: '데이터관리자 직접 추가',
+                photos: [],
+                preRegistered: false,
+                linkedMemberIds: []
+            });
+            saveState();
+            render();
+            showModal('회원 추가 완료', `${name} (${newId}) 회원이 승인 상태로 추가되었습니다.`, 'fa-solid fa-circle-check');
         }
         function deleteMemberByDataAdmin(id, phone) {
             const target = appState.users.find(u => (id && u.id === id) || (phone && u.phone === phone));
