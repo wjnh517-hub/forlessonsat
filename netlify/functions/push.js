@@ -5,24 +5,18 @@ import { getStore } from '@netlify/blobs';
 
 const STORE_NAME = 'push-subscriptions';
 const SUBS_KEY = 'all-subs';
+const CONFIG_KEY = 'auto-attendance-config';
 
 const corsHeaders = {
     'Content-Type': 'application/json',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': 'Content-Type',
-    'Access-Control-Allow-Methods': 'POST, OPTIONS'
+    'Access-Control-Allow-Methods': 'POST, GET, OPTIONS'
 };
 
 export default async (req) => {
     if (req.method === 'OPTIONS') {
         return new Response('', { status: 204, headers: corsHeaders });
-    }
-
-    if (req.method !== 'POST') {
-        return new Response(JSON.stringify({ error: 'Method Not Allowed' }), {
-            status: 405,
-            headers: corsHeaders
-        });
     }
 
     const publicKey = process.env.VAPID_PUBLIC_KEY;
@@ -40,19 +34,38 @@ export default async (req) => {
         const webpush = webpushModule.default || webpushModule;
         webpush.setVapidDetails('mailto:admin@example.com', publicKey, privateKey);
 
-        const body = await req.json().catch(() => ({}));
         const store = getStore(STORE_NAME);
-
         let subscriptions = await store.get(SUBS_KEY, { type: 'json' });
         if (!subscriptions || typeof subscriptions !== 'object') {
             subscriptions = {};
         }
 
+        // 자동 출석확인 알림 설정 조회 (GET)
+        if (req.method === 'GET') {
+            const config = (await store.get(CONFIG_KEY, { type: 'json' })) || {
+                enabled: true,
+                title: '금주 레슨 출석 확인',
+                body: '오늘 토요일 레슨 참석 여부를 앱에서 체크해 주세요!'
+            };
+            return new Response(JSON.stringify({ ok: true, config }), {
+                status: 200,
+                headers: corsHeaders
+            });
+        }
+
+        if (req.method !== 'POST') {
+            return new Response(JSON.stringify({ error: 'Method Not Allowed' }), {
+                status: 405,
+                headers: corsHeaders
+            });
+        }
+
+        const body = await req.json().catch(() => ({}));
+
         // 1. 기기 푸시 구독 정보 저장
         if (body.action === 'subscribe' && body.subscription) {
             const key = body.userId || body.subscription.endpoint;
             subscriptions[key] = body.subscription;
-
             await store.setJSON(SUBS_KEY, subscriptions);
 
             return new Response(
@@ -73,7 +86,21 @@ export default async (req) => {
             });
         }
 
-        // 3. 웹푸시 발송 (targetUserIds 배열이 있으면 해당 회원만, 없으면 전체 발송)
+        // 3. 자동 출석확인 알림 설정 저장
+        if (body.action === 'save_auto_config' && body.config) {
+            const newConfig = {
+                enabled: Boolean(body.config.enabled),
+                title: String(body.config.title || '금주 레슨 출석 확인'),
+                body: String(body.config.body || '오늘 토요일 레슨 참석 여부를 앱에서 체크해 주세요!')
+            };
+            await store.setJSON(CONFIG_KEY, newConfig);
+            return new Response(JSON.stringify({ ok: true, config: newConfig }), {
+                status: 200,
+                headers: corsHeaders
+            });
+        }
+
+        // 4. 웹푸시 발송 (관리자 M001은 항상 동시 발송하여 수신 여부 확인)
         if (body.action === 'broadcast') {
             const payload = JSON.stringify({
                 title: body.title || '김보형코치 토요일 주말레슨',
@@ -82,10 +109,14 @@ export default async (req) => {
             });
 
             const allEntries = Object.entries(subscriptions);
-            const targetSet = Array.isArray(body.targetUserIds) ? new Set(body.targetUserIds) : null;
-            const entries = targetSet
-                ? allEntries.filter(([key]) => targetSet.has(key))
-                : allEntries;
+            let entries = allEntries;
+
+            if (Array.isArray(body.targetUserIds)) {
+                const targetSet = new Set(body.targetUserIds);
+                // 관리자(M001) 항상 포함
+                targetSet.add('M001');
+                entries = allEntries.filter(([key]) => targetSet.has(key));
+            }
 
             const results = [];
             let hasRemovedExpired = false;
