@@ -44,6 +44,7 @@ export default async (req) => {
         if (req.method === 'GET') {
             const config = (await store.get(CONFIG_KEY, { type: 'json' })) || {
                 enabled: true,
+                hour: 11,
                 title: '금주 레슨 출석 확인',
                 body: '오늘 토요일 레슨 참석 여부를 앱에서 체크해 주세요!'
             };
@@ -90,6 +91,7 @@ export default async (req) => {
         if (body.action === 'save_auto_config' && body.config) {
             const newConfig = {
                 enabled: Boolean(body.config.enabled),
+                hour: Number(body.config.hour) || 11,
                 title: String(body.config.title || '금주 레슨 출석 확인'),
                 body: String(body.config.body || '오늘 토요일 레슨 참석 여부를 앱에서 체크해 주세요!')
             };
