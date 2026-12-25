@@ -1,5 +1,5 @@
 // Netlify Scheduled Function
-// 매주 토요일 오전 11:00 KST (UTC 02:00) 자동 실행
+// 한국시간(KST) 매주 토요일 오전 8시~12시 매 정각 실행 후, 관리자가 설정한 시간과 일치할 때 발송
 import { getStore } from '@netlify/blobs';
 
 const STORE_NAME = 'push-subscriptions';
@@ -7,7 +7,7 @@ const SUBS_KEY = 'all-subs';
 const CONFIG_KEY = 'auto-attendance-config';
 
 export const config = {
-    schedule: '0 2 * * 6' // 매주 토요일 UTC 02:00 = 한국시간(KST) 오전 11:00
+    schedule: '0 23 * * 5,0 0-3 * * 6' // UTC 금 23시(KST 토 8시) ~ UTC 토 3시(KST 토 12시)
 };
 
 export default async () => {
@@ -21,12 +21,25 @@ export default async () => {
     const store = getStore(STORE_NAME);
     const autoConfig = (await store.get(CONFIG_KEY, { type: 'json' })) || {
         enabled: true,
+        hour: 11,
         title: '금주 레슨 출석 확인',
         body: '오늘 토요일 레슨 참석 여부를 앱에서 체크해 주세요!'
     };
 
     if (!autoConfig.enabled) {
         console.log('Auto attendance push is disabled.');
+        return;
+    }
+
+    // 현재 한국 시간(KST) 시(hour) 계산
+    const kstHour = Number(new Intl.DateTimeFormat('en-US', {
+        timeZone: 'Asia/Seoul',
+        hour: '2-digit',
+        hour12: false
+    }).format(new Date()));
+
+    if (kstHour !== Number(autoConfig.hour ?? 11)) {
+        console.log(`Skipping: current KST hour ${kstHour} != configured hour ${autoConfig.hour}`);
         return;
     }
 
