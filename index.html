@@ -91,7 +91,7 @@
         const NETLIFY_API_URL = '/api';
         const PUSH_API_URL = '/.netlify/functions/push';
         // 기존에 사용하시던 VAPID_PUBLIC_KEY가 있다면 아래 값을 꼭 교체해 주세요!
-        const VAPID_PUBLIC_KEY = 'BBg2TnBuOltikiN1IMJ12665Ve0ECgkXXWUMAg6HvGG8FMVXbtcOr8noiSvusTlItHB_-hadbJNE0ONczn4pL80';
+        const VAPID_PUBLIC_KEY = '여기에_발급받은_Public_Key_붙여넣기';
 
         const HOLIDAYS_DB = {
             '2026-01-01': '신정', '2026-02-16': '설날 연휴', '2026-02-17': '설날', '2026-02-18': '설날 연휴',
@@ -323,16 +323,21 @@
         async function openAdminPushModal() {
             let autoCfg = {
                 enabled: true,
-                title: '금주 레슨 출석 확인',
-                body: '오늘 토요일 레슨 참석 여부를 앱에서 체크해 주세요!'
+                title: '레슨 출석 확인',
+                body: '오늘 토요일 레슨 참석 여부를 앱에서 체크해 주세요!',
+                hour: 11
             };
             try {
                 const res = await fetch(PUSH_API_URL);
                 if (res.ok) {
                     const json = await res.json();
-                    if (json.config) autoCfg = json.config;
+                    if (json.config) autoCfg = { hour: 11, ...json.config };
                 }
             } catch (_) {}
+
+            const approvedMembers = appState.users
+                .filter(u => u.role === 'member' && u.status === 'approved')
+                .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
 
             document.getElementById('modal-title').innerText = '웹푸시 알림 관리 및 발송';
             document.getElementById('modal-icon').innerHTML = `<i class="fa-solid fa-bell"></i>`;
@@ -345,13 +350,26 @@
 
                     <div class="space-y-1.5 border-b border-slate-100 pb-2.5">
                         <label class="block font-bold text-slate-700">발송 대상 (관리자 동시 발송)</label>
-                        <div class="flex gap-3">
+                        <div class="flex flex-wrap gap-2.5">
                             <label class="flex items-center gap-1 cursor-pointer">
-                                <input type="radio" name="push_target_type" value="all" checked> 전체 회원
+                                <input type="radio" name="push_target_type" value="all" checked onchange="toggleIndividualPushTargets(false)"> 전체 회원
                             </label>
                             <label class="flex items-center gap-1 cursor-pointer">
-                                <input type="radio" name="push_target_type" value="enrolled"> 수강 중인 회원만
+                                <input type="radio" name="push_target_type" value="enrolled" onchange="toggleIndividualPushTargets(false)"> 수강 중인 회원만
                             </label>
+                            <label class="flex items-center gap-1 cursor-pointer">
+                                <input type="radio" name="push_target_type" value="individual" onchange="toggleIndividualPushTargets(true)"> 개별 회원 선택
+                            </label>
+                        </div>
+                        <div id="individual-push-targets" class="hidden pt-1.5">
+                            <div class="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-2 bg-slate-50 rounded-xl border border-slate-200">
+                                ${approvedMembers.map(u => `
+                                    <label class="inline-flex items-center gap-1 px-2 py-1 bg-white border border-slate-200 rounded-lg text-[11px] font-semibold text-slate-700 cursor-pointer hover:bg-indigo-50">
+                                        <input type="checkbox" name="push_individual_user" value="${u.id}" class="rounded text-indigo-600">
+                                        ${u.name}
+                                    </label>
+                                `).join('')}
+                            </div>
                         </div>
                     </div>
 
@@ -362,17 +380,23 @@
                             <option value="timetable">확정된 레슨 인원배정표가 등록되었으니 확인 부탁드립니다.</option>
                             <option value="custom">직접 입력</option>
                         </select>
-                        <input id="push-title-input" type="text" value="김보형코치 토요일 주말레슨" placeholder="알림 제목" class="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg">
+                        <input id="push-title-input" type="text" value="김보형코치 토요일 주말레슨" readonly class="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-slate-50 text-slate-600 font-semibold cursor-default">
                         <textarea id="push-body-input" rows="2" class="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg">다음 달 레슨 일정이 등록되었습니다. 확인 후 수강여부 체크 부탁드립니다.</textarea>
-                        <button onclick="sendAdminBroadcastPush()" class="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl">선택 대상 + 관리자에게 발송</button>
+                        <button onclick="sendAdminBroadcastPush()" class="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl">발송</button>
                     </div>
 
                     <div class="space-y-1.5 pt-2 border-t border-slate-200">
-                        <div class="flex items-center justify-between">
-                            <span class="font-bold text-slate-800">매주 토요일 11시 자동 출석 알림</span>
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-bold text-slate-800">자동 알림</span>
                             <label class="inline-flex items-center gap-1 cursor-pointer">
                                 <input type="checkbox" id="auto-push-enabled" ${autoCfg.enabled ? 'checked' : ''}> 사용
                             </label>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <label class="text-[11px] font-semibold text-slate-600 whitespace-nowrap">발송 시간</label>
+                            <select id="auto-push-hour" class="flex-1 px-2 py-1 border border-slate-200 rounded-lg bg-white text-xs font-semibold">
+                                ${[8, 9, 10, 11, 12].map(h => `<option value="${h}" ${Number(autoCfg.hour) === h ? 'selected' : ''}>오전 ${h}:00</option>`).join('')}
+                            </select>
                         </div>
                         <input id="auto-push-title" type="text" value="${autoCfg.title}" class="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg">
                         <textarea id="auto-push-body" rows="2" class="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg">${autoCfg.body}</textarea>
@@ -384,6 +408,13 @@
                 <button onclick="closeModal()" class="w-full py-2 bg-slate-100 text-slate-700 font-medium rounded-xl text-xs">닫기</button>
             `;
             document.getElementById('custom-modal').classList.remove('hidden');
+        }
+
+        function toggleIndividualPushTargets(show) {
+            const box = document.getElementById('individual-push-targets');
+            if (!box) return;
+            if (show) box.classList.remove('hidden');
+            else box.classList.add('hidden');
         }
 
         function handlePushTemplateChange(val) {
@@ -400,10 +431,12 @@
         }
 
         async function saveAutoAttendancePushConfig() {
+            const hourVal = Number(document.getElementById('auto-push-hour')?.value || 11);
             const payload = {
                 action: 'save_auto_config',
                 config: {
                     enabled: document.getElementById('auto-push-enabled')?.checked,
+                    hour: hourVal,
                     title: document.getElementById('auto-push-title')?.value.trim(),
                     body: document.getElementById('auto-push-body')?.value.trim()
                 }
@@ -415,7 +448,7 @@
                     body: JSON.stringify(payload)
                 });
                 if (res.ok) {
-                    showModal('저장 완료', '매주 토요일 오전 11시 자동 출석확인 알림 설정이 저장되었습니다.', 'fa-solid fa-circle-check');
+                    showModal('저장 완료', `매주 토요일 ${hourVal}:00 자동 출석확인 알림 설정이 저장되었습니다.`, 'fa-solid fa-circle-check');
                 } else {
                     showModal('저장 실패', '설정 저장 중 오류가 발생했습니다.');
                 }
@@ -439,6 +472,14 @@
                     u.role === 'member' && u.status === 'approved' && isMemberCurrentlyAssigned(u.name)
                 );
                 targetUserIds = enrolledMembers.map(u => u.id);
+                // 관리자 동시 발송 보장
+                if (!targetUserIds.includes('M001')) targetUserIds.push('M001');
+            } else if (targetType === 'individual') {
+                const checkedIds = Array.from(document.querySelectorAll('input[name="push_individual_user"]:checked')).map(el => el.value);
+                if (checkedIds.length === 0) {
+                    return showModal('대상 선택 필요', '알림을 발송할 개별 회원을 최소 1명 이상 선택해 주세요.');
+                }
+                targetUserIds = checkedIds;
                 // 관리자 동시 발송 보장
                 if (!targetUserIds.includes('M001')) targetUserIds.push('M001');
             }
@@ -1559,7 +1600,7 @@
                         <p class="font-bold text-slate-700">테스트 로그인 계정 안내</p>
                         <p>관리자: <span class="font-mono font-semibold text-slate-800">1234</span> / <span class="font-mono font-semibold text-slate-800">0000</span></p>
                         <p>데이터전용: <span class="font-mono font-semibold text-slate-800">0000</span> / <span class="font-mono font-semibold text-slate-800">0000</span></p>
-                        <p>테스트회원(박진하): <span class="font-mono font-semibold text-slate-800">01010000009</span> / <span class="font-mono font-semibold text-slate-800">1234</span></p>
+                        <p>테스트회원(박진하): <span class="font-mono font-semibold text-slate-800">1111</span> / <span class="font-mono font-semibold text-slate-800">1111</span></p>
                     </div>
                 </div>
             `;
