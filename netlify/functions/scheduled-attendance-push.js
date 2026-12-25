@@ -7,7 +7,7 @@ const SUBS_KEY = 'all-subs';
 const CONFIG_KEY = 'auto-attendance-config';
 
 export const config = {
-    schedule: '0 23 * * 5,0 0-3 * * 6' // UTC 금 23시(KST 토 8시) ~ UTC 토 3시(KST 토 12시)
+    schedule: '0 * * * *' // UTC 금 23시(KST 토 8시) ~ UTC 토 3시(KST 토 12시)
 };
 
 export default async () => {
