@@ -180,6 +180,23 @@
         }
 
         // --- 이미지 저장 공용 함수 (시간표 / 일정 캡처 - iOS/Android/PC 대응) ---
+        let lastCapturedBlob = null;
+        let lastCapturedFileName = 'image.png';
+
+        async function shareLastCapturedImage() {
+            if (!lastCapturedBlob || !navigator.canShare) return;
+            const file = new File([lastCapturedBlob], lastCapturedFileName, { type: 'image/png' });
+            if (navigator.canShare({ files: [file] })) {
+                try {
+                    await navigator.share({ files: [file], title: lastCapturedFileName });
+                } catch (shareErr) {
+                    if (shareErr && shareErr.name !== 'AbortError') {
+                        showModal('공유 안내', '이미지를 길게 눌러 [사진에 저장]을 선택해 주세요.');
+                    }
+                }
+            }
+        }
+
         async function captureElementAsImage(elementId, fileName) {
             const el = document.getElementById(elementId);
             if (!el) return showModal('오류', '저장할 영역을 찾을 수 없습니다.');
@@ -194,40 +211,26 @@
                 });
 
                 const dataUrl = canvas.toDataURL('image/png');
-
-                // 1) 아이폰/모바일: 공유 시트([이미지 저장]) 우선 시도
                 const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-                if (blob && navigator.canShare) {
-                    const file = new File([blob], fileName, { type: 'image/png' });
-                    if (navigator.canShare({ files: [file] })) {
-                        try {
-                            await navigator.share({
-                                files: [file],
-                                title: fileName
-                            });
-                            return;
-                        } catch (shareErr) {
-                            // 사용자가 공유 창을 닫은 경우 조용히 종료
-                            if (shareErr && shareErr.name === 'AbortError') return;
-                        }
-                    }
-                }
+                lastCapturedBlob = blob;
+                lastCapturedFileName = fileName;
 
-                // 2) 아이폰(공유 미지원 환경) 대비: 이미지 미리보기 모달(길게 눌러 저장)
                 const isMobile = /iPad|iPhone|iPod|Android/i.test(navigator.userAgent);
                 if (isMobile) {
+                    const canUseShare = Boolean(blob && navigator.canShare && navigator.canShare({ files: [new File([blob], fileName, { type: 'image/png' })] }));
                     showModal(
                         '이미지 저장 안내',
-                        `<div class="space-y-2 text-center">
-                            <p class="text-[11px] text-slate-600">아래 이미지를 <strong>길게 눌러 [사진에 저장]</strong>을 선택해 주세요.</p>
+                        `<div class="space-y-2.5 text-center">
+                            <p class="text-[11px] text-slate-600">아래 <strong>[사진에 저장 / 공유]</strong> 버튼을 누르거나,<br>이미지를 <strong>길게 눌러 [사진에 저장]</strong>을 선택해 주세요.</p>
                             <img src="${dataUrl}" alt="${fileName}" class="w-full rounded-xl border border-slate-200 shadow-sm">
+                            ${canUseShare ? `<button onclick="shareLastCapturedImage()" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-sm transition"><i class="fa-solid fa-share-from-square mr-1.5"></i>사진에 저장 / 공유</button>` : ''}
                         </div>`,
                         'fa-solid fa-image'
                     );
                     return;
                 }
 
-                // 3) PC 브라우저: 즉시 다운로드
+                // PC 브라우저: 즉시 다운로드
                 const link = document.createElement('a');
                 link.download = fileName;
                 link.href = dataUrl;
@@ -238,7 +241,6 @@
                 showModal('저장 실패', '이미지 변환 중 오류가 발생했습니다.\n' + (err.message || err));
             }
         }
-        
         // --- 웹푸시(Web Push) 유틸 및 모달 ---
         function urlBase64ToUint8Array(base64String) {
             const padding = '='.repeat((4 - base64String.length % 4) % 4);
