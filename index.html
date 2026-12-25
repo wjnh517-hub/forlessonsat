@@ -930,6 +930,14 @@
 
                     ${dataAdminTab === 'members' ? `
                         <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
+                            <div class="p-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-1.5 text-xs">
+                                <span class="font-bold text-slate-700 mr-1"><i class="fa-solid fa-user-plus text-indigo-600 mr-1"></i>회원 직접 추가</span>
+                                <input id="data-add-mem-name" type="text" placeholder="이름" class="w-20 px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs">
+                                <input id="data-add-mem-phone" type="text" placeholder="전화번호(숫자)" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'')" class="w-28 px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
+                                <input id="data-add-mem-pw" type="text" placeholder="비밀번호(기본 1234)" class="w-28 px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
+                                <input id="data-add-mem-date" type="date" value="${getCurrentBaseDateStr()}" class="px-2 py-1 bg-white border border-slate-200 rounded-lg text-[11px] font-mono">
+                                <button onclick="addRegularMemberByDataAdmin()" class="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold">추가</button>
+                            </div>
                             <div class="overflow-x-auto">
                                 <table class="w-full text-left border-collapse text-xs">
                                     <thead>
