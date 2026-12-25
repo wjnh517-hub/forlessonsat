@@ -1,47 +1,45 @@
 // 필수 패키지: web-push, @netlify/blobs
 // Netlify 환경변수에 VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY 설정 필요
 
+import webpush from 'web-push';
+import { getStore } from '@netlify/blobs';
+
 const STORE_NAME = 'push-subscriptions';
 const SUBS_KEY = 'all-subs';
 
-exports.handler = async (event) => {
-    const headers = {
-        'Content-Type': 'application/json',
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Headers': 'Content-Type',
-        'Access-Control-Allow-Methods': 'POST, OPTIONS'
-    };
+const corsHeaders = {
+    'Content-Type': 'application/json',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS'
+};
 
-    if (event.httpMethod === 'OPTIONS') {
-        return { statusCode: 204, headers, body: '' };
+export default async (req) => {
+    if (req.method === 'OPTIONS') {
+        return new Response('', { status: 204, headers: corsHeaders });
     }
 
-    if (event.httpMethod !== 'POST') {
-        return { statusCode: 405, headers, body: JSON.stringify({ error: 'Method Not Allowed' }) };
+    if (req.method !== 'POST') {
+        return new Response(JSON.stringify({ error: 'Method Not Allowed' }), {
+            status: 405,
+            headers: corsHeaders
+        });
     }
 
     const publicKey = process.env.VAPID_PUBLIC_KEY;
     const privateKey = process.env.VAPID_PRIVATE_KEY;
 
     if (!publicKey || !privateKey) {
-        return {
-            statusCode: 500,
-            headers,
-            body: JSON.stringify({ error: 'VAPID keys are not configured in Netlify environment variables.' })
-        };
+        return new Response(
+            JSON.stringify({ error: 'VAPID keys are not configured in Netlify environment variables.' }),
+            { status: 500, headers: corsHeaders }
+        );
     }
 
     try {
-        // ES Module 패키지(ERR_REQUIRE_ESM) 호환을 위해 dynamic import 사용
-        const webpushMod = await import('web-push');
-        const webpush = webpushMod.default || webpushMod;
-
-        const blobsMod = await import('@netlify/blobs');
-        const getStore = blobsMod.getStore || blobsMod.default?.getStore;
-
         webpush.setVapidDetails('mailto:admin@example.com', publicKey, privateKey);
 
-        const body = JSON.parse(event.body || '{}');
+        const body = await req.json().catch(() => ({}));
         const store = getStore(STORE_NAME);
 
         let subscriptions = await store.get(SUBS_KEY, { type: 'json' });
@@ -56,14 +54,10 @@ exports.handler = async (event) => {
 
             await store.setJSON(SUBS_KEY, subscriptions);
 
-            return {
-                statusCode: 200,
-                headers,
-                body: JSON.stringify({
-                    ok: true,
-                    count: Object.keys(subscriptions).length
-                })
-            };
+            return new Response(
+                JSON.stringify({ ok: true, count: Object.keys(subscriptions).length }),
+                { status: 200, headers: corsHeaders }
+            );
         }
 
         // 2. 구독 해제
@@ -72,11 +66,10 @@ exports.handler = async (event) => {
                 delete subscriptions[body.userId];
                 await store.setJSON(SUBS_KEY, subscriptions);
             }
-            return {
-                statusCode: 200,
-                headers,
-                body: JSON.stringify({ ok: true })
-            };
+            return new Response(JSON.stringify({ ok: true }), {
+                status: 200,
+                headers: corsHeaders
+            });
         }
 
         // 3. 웹푸시 발송 (targetUserIds 배열이 있으면 해당 회원만, 없으면 전체 발송)
@@ -113,23 +106,20 @@ exports.handler = async (event) => {
                 await store.setJSON(SUBS_KEY, subscriptions);
             }
 
-            return {
-                statusCode: 200,
-                headers,
-                body: JSON.stringify({
-                    ok: true,
-                    total: entries.length,
-                    results
-                })
-            };
+            return new Response(
+                JSON.stringify({ ok: true, total: entries.length, results }),
+                { status: 200, headers: corsHeaders }
+            );
         }
 
-        return { statusCode: 400, headers, body: JSON.stringify({ error: 'Invalid action' }) };
+        return new Response(JSON.stringify({ error: 'Invalid action' }), {
+            status: 400,
+            headers: corsHeaders
+        });
     } catch (err) {
-        return {
-            statusCode: 500,
-            headers,
-            body: JSON.stringify({ error: err.message })
-        };
+        return new Response(JSON.stringify({ error: err.message }), {
+            status: 500,
+            headers: corsHeaders
+        });
     }
 };
