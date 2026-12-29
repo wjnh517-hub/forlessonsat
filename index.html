@@ -14,7 +14,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
-        <style>
+    <style>
         body {
             font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
             touch-action: manipulation;
@@ -1878,7 +1878,7 @@
             const isMember = appState.currentUser && appState.currentUser.role === 'member';
             const pushPerm = ('Notification' in window) ? Notification.permission : 'unsupported';
 
-                        html += `
+            html += `
                 <header class="bg-white/95 backdrop-blur border-b border-slate-100/90 px-4 py-3 flex items-center justify-between sticky top-0 z-40">
                     <div class="flex items-center space-x-2.5 cursor-pointer min-w-0" onclick="goHome()">
                         ${renderLogoImage("w-8 h-8")}
@@ -2236,7 +2236,7 @@
                 </div>
             `;
         }
-
+        
         function toggleNextMonthNoticeExpand() { isNextMonthNoticeExpanded = !isNextMonthNoticeExpanded; render(); }
 
         function renderMemberMain() {
@@ -2387,7 +2387,34 @@
                                 </button>
                             </div>
                         `}
-        // [공통] iOS 홈 화면 앱 알림 해제 안내 모달
+                    ` : ''}
+
+                    <div class="soft-card p-3.5 space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-1">
+                                <button onclick="navigateMonth(-1)" class="w-7 h-7 flex items-center justify-center rounded-lg bg-slate-100 hover:bg-slate-200 text-xs text-slate-600"><i class="fa-solid fa-chevron-left"></i></button>
+                                <span class="text-xs font-bold text-slate-900 px-2 py-1">${appState.viewYear}.${String(appState.viewMonth).padStart(2, '0')}</span>
+                                ${canGoNextScheduleMonth ? `<button onclick="navigateMonth(1)" class="w-7 h-7 flex items-center justify-center rounded-lg bg-slate-100 hover:bg-slate-200 text-xs text-slate-600"><i class="fa-solid fa-chevron-right"></i></button>` : `<button disabled class="w-7 h-7 flex items-center justify-center rounded-lg bg-slate-50 text-xs text-slate-300 cursor-not-allowed"><i class="fa-solid fa-chevron-right"></i></button>`}
+                            </div>
+                            <button onclick="goToMemberChange()" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold rounded-xl transition flex items-center gap-1">
+                                <i class="fa-solid fa-clock text-[9px]"></i> ${isAnyAssigned ? '변경요청' : '레슨신청'}
+                            </button>
+                        </div>
+                        <div class="space-y-2">
+                            <h3 class="text-[13px] font-bold text-slate-900">인원배정 시간표</h3>
+                            ${isFallback ? `<div class="px-2.5 py-1.5 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-800"><i class="fa-solid fa-circle-info mr-1"></i> 아직 등록이 되지 않아 <strong>지난달 시간표</strong>로 안내합니다.</div>` : ''}
+                            ${renderCompactTimetableHTML(timetable, highlightNames)}
+                        </div>
+                        <div class="space-y-2 pt-2.5 border-t border-slate-100">
+                            <h3 class="text-[13px] font-bold text-slate-900">레슨일정 안내</h3>
+                            ${(!monthData || !monthData.isRegistered) ? `<div class="py-5 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200"><p class="text-[11px] font-medium text-slate-500">레슨날짜 업데이트 전입니다.</p></div>` : renderRealCalendarHTML(appState.viewYear, appState.viewMonth, monthData.dates, false, true)}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // [공통] iOS 홈 화면 앱 알림 해제 안내 모달 (renderMemberMain 밖으로 이동)
         function openIosPushGuideModal() {
             const existing = document.getElementById('ios-push-guide-modal');
             if (existing) existing.remove();
@@ -2689,8 +2716,7 @@
                 return diff !== 0 ? diff : a.name.localeCompare(b.name, 'ko');
             });
 
-            return `
-                        <div class="space-y-2">
+                    <div class="space-y-2">
                         <div class="flex items-center justify-between gap-2">
                             <div class="flex items-center gap-2 min-w-0">
                                 <h2 class="text-sm font-bold text-slate-900 whitespace-nowrap">시간표 관리</h2>
@@ -3018,6 +3044,8 @@
 
             return `
                 <div class="space-y-3.5">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <h2 class="text-sm font-bold text-slate-900 whitespace-nowrap">회원 관리</h2>
                     <div class="flex items-center justify-between gap-2 flex-wrap">
                         <h2 class="text-sm font-bold text-slate-900 whitespace-nowrap">회원 관리</h2>
                         <div class="flex items-center gap-1.5 flex-wrap">
