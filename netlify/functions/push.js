@@ -75,10 +75,22 @@ export default async (req) => {
             );
         }
 
-        // 2. 구독 해제
-        if (body.action === 'unsubscribe' && body.userId) {
-            if (subscriptions[body.userId]) {
+        // 2. 구독 해제 (userId 및 endpoint 기준 모두 삭제)
+        if (body.action === 'unsubscribe') {
+            let changed = false;
+            if (body.userId && subscriptions[body.userId]) {
                 delete subscriptions[body.userId];
+                changed = true;
+            }
+            if (body.endpoint) {
+                for (const [k, sub] of Object.entries(subscriptions)) {
+                    if (sub && sub.endpoint === body.endpoint) {
+                        delete subscriptions[k];
+                        changed = true;
+                    }
+                }
+            }
+            if (changed) {
                 await store.setJSON(SUBS_KEY, subscriptions);
             }
             return new Response(JSON.stringify({ ok: true }), {
@@ -86,12 +98,14 @@ export default async (req) => {
                 headers: corsHeaders
             });
         }
-
-        // 3. 자동 출석확인 알림 설정 저장
+        
+        // 3. 자동 출석확인 알림 설정 저장 (30분 단위 및 휴강일 옵션 포함)
         if (body.action === 'save_auto_config' && body.config) {
             const newConfig = {
                 enabled: Boolean(body.config.enabled),
-                hour: Number(body.config.hour) || 11,
+                hour: Number(body.config.hour ?? 11),
+                minute: Number(body.config.minute ?? 0) === 30 ? 30 : 0,
+                offDayAction: body.config.offDayAction === 'notify_off' ? 'notify_off' : 'skip',
                 title: String(body.config.title || '금주 레슨 출석 확인'),
                 body: String(body.config.body || '오늘 토요일 레슨 참석 여부를 앱에서 체크해 주세요!')
             };
