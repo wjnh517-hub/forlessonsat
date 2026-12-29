@@ -2514,7 +2514,7 @@
 
         function startEditUserChangeRequest(reqId) { appState.editingChangeRequestId = reqId; render(); }
 
-        function renderAdminAttendanceMain() {
+    function renderAdminAttendanceMain() {
             const thisSatStr = appState.attendanceViewDate || getThisSaturdayStr();
             const yearMonthKey = thisSatStr.substring(0, 7);
             const monthSchedule = appState.monthlySchedule[yearMonthKey];
@@ -2749,7 +2749,7 @@
                         <div class="text-xs font-bold text-slate-800 mb-2.5 text-center">${appState.timetableYear}년 ${appState.timetableMonth}월 토요일 주말레슨 시간표</div>
                         ${!isTimetableEditing || isPastTimetableMonth ? renderCompactTimetableHTML(timetable) : renderEditableTimetableHTML(timetable)}
                     </div>
-
+                    
                     <div class="bg-amber-50/80 border border-amber-200 rounded-2xl p-3.5 space-y-2">
                         <div class="flex items-center justify-between">
                             <h3 class="font-bold text-xs text-amber-900 flex items-center gap-1.5"><i class="fa-solid fa-clock-rotate-left text-amber-600"></i> 시간변경 요청 (${pendingRequests.length}건)</h3>
@@ -3044,8 +3044,6 @@
 
             return `
                 <div class="space-y-3.5">
-                    <div class="flex items-center justify-between gap-2 flex-wrap">
-                        <h2 class="text-sm font-bold text-slate-900 whitespace-nowrap">회원 관리</h2>
                     <div class="flex items-center justify-between gap-2 flex-wrap">
                         <h2 class="text-sm font-bold text-slate-900 whitespace-nowrap">회원 관리</h2>
                         <div class="flex items-center gap-1.5 flex-wrap">
