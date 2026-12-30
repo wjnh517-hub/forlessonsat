@@ -45,6 +45,8 @@ export default async (req) => {
             const config = (await store.get(CONFIG_KEY, { type: 'json' })) || {
                 enabled: true,
                 hour: 11,
+                minute: 0,
+                offDayAction: 'skip',
                 title: '금주 레슨 출석 확인',
                 body: '오늘 토요일 레슨 참석 여부를 앱에서 체크해 주세요!'
             };
@@ -59,20 +61,6 @@ export default async (req) => {
                 status: 405,
                 headers: corsHeaders
             });
-        }
-
-        const body = await req.json().catch(() => ({}));
-
-        // 1. 기기 푸시 구독 정보 저장
-        if (body.action === 'subscribe' && body.subscription) {
-            const key = body.userId || body.subscription.endpoint;
-            subscriptions[key] = body.subscription;
-            await store.setJSON(SUBS_KEY, subscriptions);
-
-            return new Response(
-                JSON.stringify({ ok: true, count: Object.keys(subscriptions).length }),
-                { status: 200, headers: corsHeaders }
-            );
         }
 
         // 2. 구독 해제 (userId 및 endpoint 기준 모두 삭제)
@@ -98,7 +86,7 @@ export default async (req) => {
                 headers: corsHeaders
             });
         }
-        
+
         // 3. 자동 출석확인 알림 설정 저장 (30분 단위 및 휴강일 옵션 포함)
         if (body.action === 'save_auto_config' && body.config) {
             const newConfig = {
@@ -114,9 +102,7 @@ export default async (req) => {
                 status: 200,
                 headers: corsHeaders
             });
-        }
-
-        // 4. 웹푸시 발송 (관리자 M001은 항상 동시 발송하여 수신 여부 확인)
+        // 4. 웹푸시 발송 (includeAdmin 옵션에 따라 관리자 M001 포함 여부 결정)
         if (body.action === 'broadcast') {
             const payload = JSON.stringify({
                 title: body.title || '김보형코치 토요일 주말레슨',
@@ -129,8 +115,10 @@ export default async (req) => {
 
             if (Array.isArray(body.targetUserIds)) {
                 const targetSet = new Set(body.targetUserIds);
-                // 관리자(M001) 항상 포함
-                targetSet.add('M001');
+                // includeAdmin이 true일 때만 관리자(M001) 포함
+                if (body.includeAdmin === true) {
+                    targetSet.add('M001');
+                }
                 entries = allEntries.filter(([key]) => targetSet.has(key));
             }
 
