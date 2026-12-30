@@ -2437,25 +2437,7 @@
             `;
             document.body.appendChild(modal);
         }
-                            </div>
-                            <button onclick="goToMemberChange()" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold rounded-xl transition flex items-center gap-1">
-                                <i class="fa-solid fa-clock text-[9px]"></i> ${isAnyAssigned ? '변경요청' : '레슨신청'}
-                            </button>
-                        </div>
-                        <div class="space-y-2">
-                            <h3 class="text-[13px] font-bold text-slate-900">인원배정 시간표</h3>
-                            ${isFallback ? `<div class="px-2.5 py-1.5 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-800"><i class="fa-solid fa-circle-info mr-1"></i> 아직 등록이 되지 않아 <strong>지난달 시간표</strong>로 안내합니다.</div>` : ''}
-                            ${renderCompactTimetableHTML(timetable, highlightNames)}
-                        </div>
-                        <div class="space-y-2 pt-2.5 border-t border-slate-100">
-                            <h3 class="text-[13px] font-bold text-slate-900">레슨일정 안내</h3>
-                            ${(!monthData || !monthData.isRegistered) ? `<div class="py-5 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200"><p class="text-[11px] font-medium text-slate-500">레슨날짜 업데이트 전입니다.</p></div>` : renderRealCalendarHTML(appState.viewYear, appState.viewMonth, monthData.dates, false, true)}
-                        </div>
-                    </div>
-                </div>
-            `;
-        }
-
+        
         function renderMemberChangeRequest() {
             const user = appState.currentUser;
             const activeGroup = getActiveMemberGroup(user);
@@ -2514,7 +2496,7 @@
 
         function startEditUserChangeRequest(reqId) { appState.editingChangeRequestId = reqId; render(); }
 
-    function renderAdminAttendanceMain() {
+        function renderAdminAttendanceMain() {
             const thisSatStr = appState.attendanceViewDate || getThisSaturdayStr();
             const yearMonthKey = thisSatStr.substring(0, 7);
             const monthSchedule = appState.monthlySchedule[yearMonthKey];
@@ -2607,7 +2589,7 @@
                 </div>
             `;
         }
-
+        
         function addDevInquiry() {
             const input = document.getElementById('dev-inquiry-input');
             if (!input) return;
@@ -2904,7 +2886,7 @@
                 ? ((monthData && monthData.feeNotice) ? monthData.feeNotice : generateDefaultFeeNotice(appState.viewYear, appState.viewMonth, datesObj))
                 : ((monthData && monthData.feeNotice) ? monthData.feeNotice : '레슨비가 아직 공지되지 않았습니다.');
 
-            return `
+           return `
                 <div class="space-y-3">
                     <div class="space-y-2">
                         <div class="flex items-center justify-between gap-2">
@@ -2950,7 +2932,7 @@
                     </div>
                 </div>
             `;
-        }
+        } 
 
         function saveFeeNoticeForMonth() {
             const yearMonthKey = `${appState.viewYear}-${String(appState.viewMonth).padStart(2, '0')}`;
