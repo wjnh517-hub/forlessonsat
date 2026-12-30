@@ -2698,10 +2698,13 @@
                 return diff !== 0 ? diff : a.name.localeCompare(b.name, 'ko');
             });
 
+            return `
+                <div class="space-y-3">
                     <div class="space-y-2">
                         <div class="flex items-center justify-between gap-2">
                             <div class="flex items-center gap-2 min-w-0">
                                 <h2 class="text-sm font-bold text-slate-900 whitespace-nowrap">시간표 관리</h2>
+
                                 ${!isTimetableEditing && ttStatus === 'none' ? `<span class="px-2 py-0.5 bg-slate-200 text-slate-600 text-[10px] font-bold rounded-full whitespace-nowrap">미입력</span>` : ''}
                                 ${!isTimetableEditing && ttStatus === 'draft' ? `<span class="px-2 py-0.5 bg-amber-100 text-amber-800 text-[10px] font-bold rounded-full whitespace-nowrap">임시저장</span>` : ''}
                                 ${isPastTimetableMonth ? `<span class="px-2 py-0.5 bg-slate-100 text-slate-500 text-[10px] font-bold rounded-full whitespace-nowrap">수정불가</span>` : ''}
